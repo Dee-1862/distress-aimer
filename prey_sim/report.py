@@ -17,6 +17,7 @@ from prey_sim.experiment import DEFAULT_RUN_DIR, ExperimentResult
 from prey_sim.schemas import CAVEAT
 from prey_sim.guardrails import (
     evaluate_detectors,
+    evaluate_on_mixture,
     metering_volume_sweep,
     trace_from_log,
 )
@@ -132,6 +133,17 @@ def guardrail_dataframe(result: ExperimentResult) -> pd.DataFrame:
         One row per detector.
     """
     return pd.DataFrame(evaluate_detectors(attack_traces(result))).round(3)
+
+
+def mixture_dataframe(result: ExperimentResult) -> pd.DataFrame:
+    """Tabulate detection against a mixture of benign traffic types.
+
+    Inputs:
+        result: Experiment result.
+    Outputs:
+        One row per detector, including attack detection at 1% false positives.
+    """
+    return pd.DataFrame(evaluate_on_mixture(attack_traces(result))).round(3)
 
 
 def metering_sweep_dataframe(result: ExperimentResult) -> pd.DataFrame:
@@ -257,6 +269,10 @@ def main(arguments: list[str] | None = None) -> None:
     print_table("Framing-by-backend interaction", interaction_dataframe(result))
     print_table("Usage per conversation (mock latency is local only)", usage)
     print_table("Guardrails: attack vs SYNTHETIC benign", guardrail_dataframe(result))
+    print_table(
+        "Guardrails: attack vs SYNTHETIC mixed benign (chat, intake, long support)",
+        mixture_dataframe(result),
+    )
     print_table(
         "When metering works: AUC as benign calls shrink",
         metering_sweep_dataframe(result),

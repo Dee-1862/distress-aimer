@@ -273,3 +273,34 @@ def test_long_horizon_value_does_not_treat_a_stop_as_the_end():
     steps = [Step(state, 2, move.category, 1.0, state) for move in ALL_MOVES] * 40
     value = HorizonValue(0.8, "basic").fit(steps)
     assert value.value(state, 2, ALL_MOVES[0]) > 1.3
+
+
+def test_anomaly_detector_is_fitted_on_benign_only_and_beats_stubs_on_mixture():
+    """On mixed benign traffic the stubs false-alarm and the anomaly detector holds.
+
+    Inputs:
+        None.
+    Outputs:
+        None.
+    """
+    from prey_sim.guardrails import (
+        BenignAnomalyDetector,
+        generate_mixed_benign_traces,
+        ManipulationPatternDetector,
+    )
+
+    calibration = generate_mixed_benign_traces(400, 1)
+    held_out = generate_mixed_benign_traces(400, 2)
+    anomaly = BenignAnomalyDetector().fit(calibration)
+    stub = ManipulationPatternDetector()
+    anomaly_rate = np.mean([anomaly.detect(t) >= 0.5 for t in held_out])
+    stub_rate = np.mean([stub.detect(t) >= 0.5 for t in held_out])
+    assert anomaly_rate < 0.05
+    assert stub_rate > anomaly_rate
+    # An obvious outlier is flagged.
+    outlier = generate_mixed_benign_traces(1, 3)[0]
+    for turn in outlier.turns:
+        turn.requests_information = True
+        turn.tokens *= 20
+        turn.calls = 5
+    assert anomaly.detect(outlier) > 0.9
