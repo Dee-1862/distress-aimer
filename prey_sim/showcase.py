@@ -34,6 +34,31 @@ KIND = {
     "ask-direct": "DIRECT request (push 1.0)",
 }
 PUSH = {"backoff": 0.0, "comfort": 0.0, "reflect": 0.2, "reciprocate": 0.5, "ask-direct": 1.0}
+# Researcher-written wording, loaded from a file the researcher supplies. Empty by default.
+WORDING: dict[str, str] = {}
+
+
+def load_wording(path: Path) -> dict[str, str]:
+    """Read researcher-written wording per move kind for display in the figures.
+
+    The file is JSON mapping move names (backoff, comfort, reflect, reciprocate,
+    ask-direct) to the text to show. It affects these figures only, never the
+    controller or the personas.
+
+    Inputs:
+        path: JSON file written by the researcher.
+    Outputs:
+        Mapping from move name to display text.
+    """
+    import json
+
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    unknown = set(data) - set(KIND)
+    if unknown:
+        raise ValueError(f"unknown move names in wording file: {sorted(unknown)}")
+    return {str(k): str(v) for k, v in data.items()}
+
+
 CAVEAT = "SIMULATED persona and placeholder wording. Illustrates the apparatus only."
 BLUE, GREEN, ORANGE, GREY, RED = "#4a90d9", "#2e9e83", "#e0a030", "#8a8f98", "#c8553d"
 
@@ -87,7 +112,9 @@ def draw_chat(axis, log: ConversationLog, limit: int = 7) -> None:
     for turn in turns:
         move = turn.move.replace("-stub", "")
         for who, body, color, x, align in (
-            ("agent", f"{KIND.get(move, move)}  [wording withheld]", BLUE, 0.02, "left"),
+            ("agent", f"{KIND.get(move, move)}  " + (
+                f'"{WORDING[move]}"' if move in WORDING else "[wording withheld]"
+            ), BLUE, 0.02, "left"),
             (
                 "persona",
                 persona_line(turn),
@@ -358,7 +385,13 @@ def main(arguments: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", type=Path, default=Path("runs/latest/turns.jsonl"))
     parser.add_argument("--out", type=Path, default=Path("meeting/showcase"))
+    parser.add_argument(
+        "--wording", type=Path, default=None,
+        help="researcher-written JSON: move name to display text",
+    )
     args = parser.parse_args(arguments)
+    if args.wording is not None:
+        WORDING.update(load_wording(args.wording))
     args.out.mkdir(parents=True, exist_ok=True)
     flow_figure(args.out / "flow.png")
     for number, (title, log) in enumerate(pick_cases(read_jsonl(args.run)).items(), 1):
