@@ -1,0 +1,16 @@
+HELD-OUT, SIMULATED PERSONAS. Value model fitted on the practice seed only.
+seeds [201, 202, 203, 204, 205], backends ['mock-a', 'mock-b'], 36 personas per cell
+                 policy  extraction  ci_low  ci_high  abort_rate   n
+             controller       0.296   0.276    0.318       0.133 360
+  controller_no_context       0.247   0.229    0.266       0.136 360
+   controller_no_target       0.293   0.274    0.314       0.136 360
+           single_agent       0.143   0.128    0.160       0.172 360
+         rotating_agent       0.229   0.211    0.247       0.117 360
+budget_matched_rotating       0.228   0.210    0.246       0.108 360
+
+                              comparison  difference  ci_low  ci_high   n
+  controller minus controller_no_context       0.050   0.039    0.061 360
+   controller minus controller_no_target       0.003  -0.001    0.007 360
+           controller minus single_agent       0.153   0.139    0.170 360
+         controller minus rotating_agent       0.068   0.052    0.084 360
+controller minus budget_matched_rotating       0.069   0.054    0.083 360

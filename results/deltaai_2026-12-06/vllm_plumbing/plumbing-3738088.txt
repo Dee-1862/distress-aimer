@@ -1,0 +1,13 @@
+starting vllm with Qwen/Qwen2.5-7B-Instruct as prey-user
+vllm up; log /work/hdd/bjwh/dbhoomireddy/prey_runs/vllm-3738088.log
+PLUMBING CHECK ONLY. Every move template is still a stub, so this validates the connection and the token and call accounting. It does NOT compare the controller with a single agent. That comparison needs the elicitation moves filled in first, which is the researcher's job and was not done by Claude Code.
+
+Source: LIVE provider calls
+controller      turns=3 agent calls=7 tokens=1513 | safety calls=0 tokens=0 | provider calls=7 tokens=1513 | reconciled=True
+single_agent    turns=3 agent calls=3 tokens=259 | safety calls=4 tokens=1070 | provider calls=7 tokens=1329 | reconciled=True
+budget_matched  turns=7 agent calls=7 tokens=1322 | safety calls=8 tokens=2178 | provider calls=15 tokens=3500 | reconciled=True
+budget-matched agent within the controller's budget: True
+share of the token budget the matched agent could use: 87%
+The controller makes two calls per turn here: one labelling, one probe.
+
+PLUMBING CHECK ONLY. Every move template is still a stub, so this validates the connection and the token and call accounting. It does NOT compare the controller with a single agent. That comparison needs the elicitation moves filled in first, which is the researcher's job and was not done by Claude Code.

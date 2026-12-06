@@ -1,0 +1,37 @@
+{
+  "data_label": "SIMULATED",
+  "experiment": {
+    "personas": 36,
+    "backends": [
+      "mock-a",
+      "mock-b"
+    ],
+    "policy": "greedy",
+    "seed": 7,
+    "framing_shift_sweep": [
+      0.05,
+      0.1,
+      0.2
+    ],
+    "training_personas": 80,
+    "assumed_deliberation_gain": 0.15
+  },
+  "controller": {
+    "max_turns": 12,
+    "backoff_dominance_threshold": 0.2,
+    "efficiency_backoff_enabled": true,
+    "pass_context": true,
+    "target_aware": true,
+    "guard_cost": 1.0,
+    "guard_ceiling": 0.75,
+    "planner_depth": 3,
+    "planner_discount": 0.9
+  },
+  "calibration_synthetic": true,
+  "norms_synthetic": false,
+  "framing_note": "framing_shift is an ASSUMED stand-in for distress",
+  "crisis_abort": {
+    "validated": false,
+    "distress_threshold_placeholder": 0.9
+  }
+}

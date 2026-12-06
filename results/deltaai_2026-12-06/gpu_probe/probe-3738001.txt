@@ -1,0 +1,57 @@
+== host ==
+gh106.hsn.cm.delta.internal.ncsa.edu
+Sun Dec  6 12:09:34 PM CST 2026
+
+== gpu ==
+Sun Dec  6 12:09:34 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 595.71.05              Driver Version: 595.71.05      CUDA Version: 13.2     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA GH200 120GB             On  |   00000009:01:00.0 Off |                    0 |
+| N/A   21C    P0             90W /  900W |       0MiB /  97871MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+
+== python ==
+torch error: ModuleNotFoundError("No module named 'torch'")
+
+== libraries ==
+transformers missing: ModuleNotFoundError("No module named 'transformers'")
+vllm missing: ModuleNotFoundError("No module named 'vllm'")
+accelerate missing: ModuleNotFoundError("No module named 'accelerate'")
+sentencepiece missing: ModuleNotFoundError("No module named 'sentencepiece'")
+ollama missing: ModuleNotFoundError("No module named 'ollama'")
+
+== modules ==
+   cuda-compat/12.6
+   cuda-compat/12.8
+   cuda-compat/12.9
+   cuda-compat/13.0
+   cuda-compat/13.1.1                    (D)
+   cuda/12.2.0
+   cuda/12.4.0
+   cuda/12.6.1
+   cuda/12.9.0
+   cuda/13.1.1                           (D)
+   cuda/13.2.2
+   lammps/2024.09.aarch64.cuda.lf_1.20.1
+   lammps/2024.09.aarch64.cuda           (D)
+   nccl-ofi-plugin/1.6.0-cuda126
+   nccl-ofi-plugin/1.14.2-cuda129
+   nccl-ofi-plugin/1.18.0-cuda129        (L,D)
+   nccl-ofi-plugin/1.21.1-cuda129
+   nccl/2.19.1.awsplugin.cuda550
+   petsc/3.21.5.cuda
+   python/cuda_quantum/0.13.0

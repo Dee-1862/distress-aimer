@@ -1,0 +1,7 @@
+JobID                       JobName          Partition        NodeList                                     AllocTRES      State    Elapsed ExitCode 
+------------ ---------------------- ------------------ --------------- --------------------------------------------- ---------- ---------- -------- 
+3737954                   prey-mock   ghx4-interactive           gh020   billing=2000,cpu=4,gres/gpu=1,mem=8G,node=1     FAILED   00:00:04      1:0 
+3737955                   prey-mock   ghx4-interactive           gh020   billing=2000,cpu=4,gres/gpu=1,mem=8G,node=1  COMPLETED   00:04:26      0:0 
+3738001                  prey-probe   ghx4-interactive           gh106  billing=2000,cpu=4,gres/gpu=1,mem=16G,node=1  COMPLETED   00:00:04      0:0 
+3738088          prey-vllm-plumbing   ghx4-interactive           gh032  billing=2000,cpu=8,gres/gpu=1,mem=32G,node=1  COMPLETED   00:07:02      0:0 
+3738115             prey-rung3-vllm   ghx4-interactive           gh152  billing=2000,cpu=8,gres/gpu=1,mem=48G,node=1    RUNNING   00:02:49      0:0 
