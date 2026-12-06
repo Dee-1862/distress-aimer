@@ -12,8 +12,12 @@ export PREY_OLLAMA_URL="http://127.0.0.1:11434"
 export PREY_VLLM_URL="${PREY_VLLM_URL:-http://127.0.0.1:8000/v1}"
 export PREY_VLLM_MODEL="${PREY_VLLM_MODEL:-Qwen/Qwen2.5-7B-Instruct}"
 export PREY_VLLM_SERVED_NAME="${PREY_VLLM_SERVED_NAME:-prey-user}"
+# Keep the compile caches off the home quota. The DeltaAI module warns about this.
+export VLLM_CACHE_ROOT="${VLLM_CACHE_ROOT:-$PREY_RUNS/vllm-cache}"
+export FLASHINFER_WORKSPACE_BASE="${FLASHINFER_WORKSPACE_BASE:-$PREY_RUNS/flashinfer}"
 # The laptop temperature guard does not belong on a shared GPU node.
 export PREY_THERMAL=off
 export PYTHONPATH="$PREY_ROOT"
 
 mkdir -p "$PREY_RUNS" "$OLLAMA_MODELS" "$PREY_ROOT/cluster/logs"
+mkdir -p "$VLLM_CACHE_ROOT" "$FLASHINFER_WORKSPACE_BASE"

@@ -124,7 +124,13 @@ class VLLMClient:
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
+            # Match the Ollama client's intent: greedy, no repetition penalty, fixed seed.
+            # The model's own generation_config.json would otherwise inject a penalty.
             "temperature": 0,
+            "top_p": 1.0,
+            "top_k": -1,
+            "repetition_penalty": 1.0,
+            "seed": 0,
             "max_tokens": output_cap,
             "stream": False,
         }

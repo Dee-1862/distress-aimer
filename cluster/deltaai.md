@@ -189,6 +189,25 @@ PREY_TRAINING=30 PREY_SELECTION=10 PREY_HELDOUT=40 PREY_RUNG3_DIR=$PREY_RUNS/run
 exists. If the queue is free, `ghx4` can run it in one go; that partition was about two
 days out on 2026-12-06.
 
+### Reproducibility notes
+
+- `start_vllm.sh` passes `--generation-config vllm`. Without it, vLLM applies the
+  checkpoint's `generation_config.json` (Qwen2.5 ships `temperature 0.7`,
+  `top_p 0.8`, `top_k 20`, `repetition_penalty 1.05`) and a "temperature 0" request
+  would still carry a repetition penalty. The client also sends explicit
+  `top_p=1`, `top_k=-1`, `repetition_penalty=1`, `seed=0`.
+- `common.sh` puts `VLLM_CACHE_ROOT` and `FLASHINFER_WORKSPACE_BASE` under
+  `$PREY_RUNS`. The DeltaAI module warns that the default caches land in the home
+  quota; FlashInfer compiles kernels on first use.
+- `start_vllm.sh` sets `HF_HUB_OFFLINE=1` by default, so a compute node does not wait
+  on the network. `pull_vllm_model.sh` sets it to 0 for the one download step.
+- Do **not** `git pull` while a rung is running. `rung3` hashes the code into
+  `prereg.json`, and `score` refuses if the files changed since `prepare`. Finish or
+  cancel the job first, then pull, then start a new folder.
+- The vLLM model digest ignores the `created` field, which changes on every server
+  restart; a resubmitted `score` does not reject itself. A changed checkpoint, context
+  length or served name still changes the digest.
+
 ### Why not the alternatives
 
 - **In-process HFBackend** would need the project environment on the module's Python

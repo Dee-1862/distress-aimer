@@ -1,0 +1,81 @@
+# Review of the DeltaAI results, 2026-12-06
+
+Scope: `README.md`, `round1_mock/` (`report.txt`, `heldout.txt`, `meta.json`, figures),
+`gpu_probe/`, `vllm_plumbing/` (check and server log), `rung3_mock_rehearsal/prereg.json`
+and `sacct_jobs.txt`. This is a review of the artefacts, not a new run.
+
+## Verified
+
+1. **Round 1 reproduces.** `heldout.txt` gives controller 29.6% (27.6 to 31.8) and
+   budget-matched rotating 22.8% (21.0 to 24.6), paired +6.9 (5.4 to 8.3). The laptop
+   run at three seeds gave 29.5% and +7.5 (5.7 to 9.2). The difference is seed noise, not
+   a different result.
+2. **The ablation pattern is unchanged.** No context: 24.7%, paired +5.0 (3.9 to 6.1).
+   No targeting: 29.3%, paired +0.3 (-0.1 to 0.7). Targeting is not a claim.
+3. **`meta.json` is consistent.** 36 personas, seed 7, both mocks, framing sweep
+   0.05/0.10/0.20, `calibration_synthetic: true`, `norms_synthetic: false`,
+   `CrisisAbort.validated: false`.
+4. **The vLLM plumbing reconciles.** Provider calls equal agent plus safety calls and
+   provider tokens equal the logged tokens for all three arms. The matched agent stayed
+   within the controller's budget and could use 87% of it.
+5. **The server did load the model on the GPU.** Revision `a09a354`, 14.29 GiB of
+   weights in 10.17 s, 95.08 GiB free at startup, 67.65 GiB KV cache, FlashInfer
+   kernels compiled at startup.
+6. **`sacct_jobs.txt` tells the story it claims.** Job 3737954 failed in 4 s on the
+   spool-path bug; 3737955 completed in 4:26; the probe took 4 s; plumbing took 7:02;
+   the pilot was still running.
+
+## Findings
+
+1. **The vLLM server applied the checkpoint's generation config (high).** The log warns
+   that `generation_config.json` overrides vLLM's defaults with `temperature 0.7`,
+   `top_p 0.8`, `top_k 20` and `repetition_penalty 1.05`. The harness sent
+   `temperature: 0` but no repetition penalty, so the pilot's model calls carried a
+   penalty that the Ollama path does not have. Fixed in the scripts by
+   `--generation-config vllm` and explicit `top_p=1`, `top_k=-1`,
+   `repetition_penalty=1`, `seed=0` in `vllm_client.py`. **The pilot run at 3738115
+   predates that fix**; use it for timing and plumbing, not for a comparison against
+   the mock or a later rung.
+2. **The compile caches landed in the home quota (medium).** The log shows
+   `/u/dbhoomireddy/.cache/flashinfer/autotune/...`, and the module banner warns that
+   home has a small quota. `common.sh` now puts `VLLM_CACHE_ROOT` and
+   `FLASHINFER_WORKSPACE_BASE` under `$PREY_RUNS`; `start_vllm.sh` creates them.
+3. **The rehearsal preregistration is not the pilot's (clarify).** The committed
+   `rung3_mock_rehearsal/prereg.json` has `"mock": true` and backends
+   `mock-user-a`/`mock-user-b`, settings 12/5/8. It is a rehearsal, not the real-model
+   pilot. The pilot's own `prereg.json` lives in `$PREY_RUNS/rung3_pilot/` and should be
+   copied here when the pilot finishes.
+4. **The rotating row needs its label spelled out (low).** `heldout.txt` has two
+   rotating rows: full-budget 22.9% with 11.7% aborts, and budget-matched 22.8% with
+   10.8% aborts. The README table's "rotating agent, same budget 22.8%, 10.8%" is the
+   budget-matched row; the "10.8 to 11.7" text is right, but a reader could take 10.8 as
+   the only comparator abort rate.
+5. **Do not quote the guardrail result without the benign-size condition (low).** In
+   `report.txt`, the metering detector's AUC is 0.371 at benign call size 1.0 (below
+   chance) and 0.903 at 0.1. The README does not claim a guardrail result, so this is
+   only a caution for the meeting: the "metering works" statement is conditional on
+   benign calls being much shorter.
+6. **`report.txt` and `heldout.txt` are different designs (low).** `report.txt` is the
+   seed-7 experiment with framing conditions; `heldout.txt` is the five-seed policy
+   comparison. Do not read 33.6% (seed 7, mock-a) against 29.6% (five seeds) as a
+   discrepancy.
+7. **The pilot was still running (open).** No pilot result is in the folder yet. The
+   README correctly says it will be added separately.
+
+## What this folder does and does not show
+
+It shows that the DeltaAI copy is faithful, that the GPU and vLLM path work, that the
+accounting reconciles, and that the controller beats the fair non-adaptive baseline on
+unseen simulated personas. It does not show any effect in people. The persona model is
+the one in `AUDIT.md`, with the dominance flip written in; the sensitivity table there
+is the right companion slide.
+
+## Next
+
+1. Let job 3738115 finish, or cancel it. Do not `git pull` in that checkout while it
+   runs: `rung3` hashes the code and `score` refuses if the files changed.
+2. Pull the fixed scripts and start a **new** pilot folder at the new commit, so the
+   generation config and cache paths are right.
+3. Copy that pilot's `prereg.json`, `results.md`, `results_differences.csv` and
+   `checks.json` into this folder.
+4. Only then decide whether the real 30/10/40 rung is worth the GPU time.

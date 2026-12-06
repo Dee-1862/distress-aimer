@@ -7,6 +7,8 @@ source "$(dirname "$0")/common.sh"
 
 model="${1:-$PREY_VLLM_MODEL}"
 export HF_HOME="${HF_HOME:-$PREY_RUNS/hf}"
+# This is the one step that needs the network.
+export HF_HUB_OFFLINE=0
 mkdir -p "$HF_HOME"
 
 echo "downloading $model to $HF_HOME"

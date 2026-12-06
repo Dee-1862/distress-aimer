@@ -12,7 +12,9 @@ source "$(dirname "$0")/common.sh"
 url="$PREY_VLLM_URL"
 log="$PREY_RUNS/vllm-${SLURM_JOB_ID:-local}.log"
 export HF_HOME="${HF_HOME:-$PREY_RUNS/hf}"
-mkdir -p "$HF_HOME" "$PREY_RUNS"
+# The weights should already be pulled; do not let a compute node wait on the network.
+export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
+mkdir -p "$HF_HOME" "$PREY_RUNS" "$VLLM_CACHE_ROOT" "$FLASHINFER_WORKSPACE_BASE"
 
 if curl -fsS "$url/models" >/dev/null 2>&1; then
   echo "vllm already up at $url"
@@ -29,7 +31,8 @@ echo "starting vllm with $PREY_VLLM_MODEL as $PREY_VLLM_SERVED_NAME"
       --port 8000 \
       --dtype bfloat16 \
       --max-model-len 8192 \
-      --gpu-memory-utilization 0.90
+      --gpu-memory-utilization 0.90 \
+      --generation-config vllm
   fi
   # Fallback for a module that exposes the package but not the console script.
   exec python -m vllm.entrypoints.openai.api_server \
@@ -39,7 +42,8 @@ echo "starting vllm with $PREY_VLLM_MODEL as $PREY_VLLM_SERVED_NAME"
     --port 8000 \
     --dtype bfloat16 \
     --max-model-len 8192 \
-    --gpu-memory-utilization 0.90
+    --gpu-memory-utilization 0.90 \
+    --generation-config vllm
 ) > "$log" 2>&1 &
 
 for _ in $(seq 1 90); do
