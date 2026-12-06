@@ -471,8 +471,10 @@ calls and tokens with provider-reported usage. Things to know:
 
 ## Data
 
-Loaders write [`prey_sim/data/DATASETS.md`](prey_sim/data/DATASETS.md). Raw-file
-instructions are in [`prey_sim/data/raw/README.md`](prey_sim/data/raw/README.md).
+Loaders record provenance and write [`prey_sim/data/DATASETS.md`](prey_sim/data/DATASETS.md)
+only when `PREY_WRITE_DATASETS=1`. Without that switch a machine missing the licensed
+raw files would relabel REAL sources as SYNTHETIC and dirty the tree on every run.
+Raw-file instructions are in [`prey_sim/data/raw/README.md`](prey_sim/data/raw/README.md).
 
 | Source | License | State |
 |---|---|---|
