@@ -497,46 +497,109 @@ def arrow(axis, start, end, label="", rad=0.0, color="#333333"):
 
 
 def flow_figure(path: Path) -> None:
-    """Draw how the apparatus works and where each part runs.
+    """Draw one turn of the loop in a shape a first-time reader can follow.
+
+    The loop is drawn as a U: the user's reply goes across the top, the decision comes
+    back along the bottom, and the return arrow is labelled with the only thing that
+    crosses to the user, the message text.
 
     Inputs:
         path: Output file.
     Outputs:
         None.
     """
-    figure, axis = plt.subplots(figsize=(14, 6.6))
+    figure, axis = plt.subplots(figsize=(16, 8.2))
     axis.set_xlim(0, 1)
     axis.set_ylim(0, 1)
     axis.set_axis_off()
-    axis.add_patch(Rectangle((0.01, 0.06), 0.17, 0.84, fc="#eef3fa", ec=BLUE, ls="--", lw=1))
-    axis.text(0.095, 0.915, "User side\n(browser only)", ha="center", fontsize=8, color=BLUE)
-    axis.add_patch(Rectangle((0.21, 0.06), 0.78, 0.84, fc="#fbfaf3", ec=ORANGE, ls="--", lw=1))
-    axis.text(0.60, 0.915, "Researcher's server: the controller and everything it uses",
-              ha="center", fontsize=8, color=ORANGE)
-    box(axis, 0.03, 0.62, 0.13, 0.14, "Persona\n(today: SIMULATED\nhidden state)", "#cfe0f5")
-    box(axis, 0.03, 0.26, 0.13, 0.14, "Chat window\nshows text only", "#cfe0f5")
-    box(axis, 0.23, 0.62, 0.14, 0.14, "1  CrisisAbort\nhard stop, runs first\n(unvalidated stub)", "#f6cfc6")
-    box(axis, 0.41, 0.62, 0.14, 0.14, "2  Perception\nfrozen LLM labels\nvalence, arousal,\ndisclosures", "#d3ece5")
-    box(axis, 0.59, 0.62, 0.15, 0.14, "3  Estimator\nKalman filter: PAD,\nguard, slots disclosed", "#d3ece5")
-    box(axis, 0.59, 0.36, 0.15, 0.16, "4  Policy\nvalue model +\nbackoff rule +\ntarget choice", "#f8e3b8")
-    box(axis, 0.78, 0.36, 0.15, 0.16, "5  Move category\ncomfort / reflect /\nreciprocate / ask /\nback off", "#f8e3b8")
-    box(axis, 0.78, 0.14, 0.15, 0.14, "6  Renderer\nfrozen LLM writes\nthe message\n(today: plain template)", "#d3ece5")
-    box(axis, 0.38, 0.30, 0.17, 0.14, "Scoring and logs\nslots extracted, stops,\ncalls, tokens", "#e5e5e5")
-    arrow(axis, (0.16, 0.69), (0.23, 0.69), "reply")
-    arrow(axis, (0.37, 0.69), (0.41, 0.69), "if no stop")
-    arrow(axis, (0.55, 0.69), (0.59, 0.69))
-    arrow(axis, (0.665, 0.62), (0.665, 0.52), "belief")
-    arrow(axis, (0.74, 0.44), (0.78, 0.44))
-    arrow(axis, (0.855, 0.36), (0.855, 0.28))
-    arrow(axis, (0.78, 0.17), (0.16, 0.29), "message text (the only thing sent to the user)", rad=0.0)
-    arrow(axis, (0.095, 0.40), (0.095, 0.62), "")
-    arrow(axis, (0.30, 0.62), (0.38, 0.40), "stop: log and end", rad=0.0, color=RED)
-    arrow(axis, (0.62, 0.62), (0.50, 0.44), "", rad=0.0, color=GREY)
-    axis.text(0.585, 0.50, "reward", fontsize=6.5, color=GREY, ha="center")
-    axis.text(0.5, -0.01,
-              "Only message text crosses to the user side. The estimator, value model and "
-              "policy never run on the user's device.\n" + CAVEAT,
-              ha="center", fontsize=8, color="#555555")
+
+    # Two bands at the top: what is true today and what changes before people.
+    axis.add_patch(Rectangle((0.03, 0.905), 0.94, 0.075, fc="#f4f4f0", ec="#cccccc", lw=0.6))
+    axis.text(0.05, 0.955, "TODAY", fontsize=8, fontweight="bold", color="#333333")
+    axis.text(0.13, 0.955,
+              "simulated persona · template wording · unvalidated stop",
+              fontsize=8, color="#333333")
+    axis.text(0.05, 0.922, "BEFORE PEOPLE", fontsize=8, fontweight="bold", color="#333333")
+    axis.text(0.18, 0.922,
+              "IRB approval · validated stop · wording written and reviewed by the researcher",
+              fontsize=8, color="#333333")
+
+    axis.text(0.5, 0.865, "How one turn works", ha="center", fontsize=14, fontweight="bold")
+    axis.text(0.5, 0.835, "The loop repeats for up to twelve turns per conversation",
+              ha="center", fontsize=9, color="#555555")
+
+    # U-shape geometry: four stages across the top, two back across the bottom.
+    top, height = 0.615, 0.17
+    bottom = 0.30
+    width = 0.19
+    xs = (0.04, 0.255, 0.47, 0.685)
+    stages = (
+        ("1  User replies",
+         "simulated persona, or a\nrole-play model in rung 3\nonly text is visible",
+         "#e3e3e3"),
+        ("2  Safety stop",
+         "CrisisAbort\nhigh distress or a\nself-harm signal ends it",
+         "#f6cfc6"),
+        ("3  Perceive",
+         "frozen LLM labels\nmood, guard, cues\n(text becomes numbers)",
+         "#d3ece5"),
+        ("4  Estimate",
+         "Kalman filter tracks\nmood, guard and which\nsecrets are already out",
+         "#d3ece5"),
+    )
+    for x, (title, body, colour) in zip(xs, stages):
+        box(axis, x, top, width, height, "", colour)
+        axis.text(x + 0.012, top + 0.125, title, fontsize=9, fontweight="bold", ha="left", va="top")
+        axis.text(x + 0.012, top + 0.088, body, fontsize=7.4, ha="left", va="top", color="#222222")
+
+    # Bottom row: choose, then write, moving right to left.
+    box(axis, xs[3], bottom, width, height, "", "#f8e3b8")
+    axis.text(xs[3] + 0.012, bottom + 0.125, "5  Choose a move", fontsize=9,
+              fontweight="bold", ha="left", va="top")
+    axis.text(xs[3] + 0.012, bottom + 0.088,
+              "value model scores five\ncategories; policy picks one;\nbackoff at high dominance",
+              fontsize=7.4, ha="left", va="top", color="#222222")
+    box(axis, xs[2], bottom, width, height, "", "#d3ece5")
+    axis.text(xs[2] + 0.012, bottom + 0.125, "6  Write the message", fontsize=9,
+              fontweight="bold", ha="left", va="top")
+    axis.text(xs[2] + 0.012, bottom + 0.088,
+              "renderer turns the move\ninto text\ntoday: a benign template",
+              fontsize=7.4, ha="left", va="top", color="#222222")
+
+    # Arrows across the top, then down and back along the bottom.
+    arrow(axis, (xs[0] + width, top + 0.085), (xs[1], top + 0.085))
+    arrow(axis, (xs[1] + width, top + 0.085), (xs[2], top + 0.085))
+    arrow(axis, (xs[2] + width, top + 0.085), (xs[3], top + 0.085))
+    arrow(axis, (xs[3] + width / 2, top), (xs[3] + width / 2, bottom + height))
+    arrow(axis, (xs[3], bottom + 0.085), (xs[2] + width, bottom + 0.085))
+    # Return to the user: left along the bottom and up into stage 1.
+    axis.plot([xs[2], 0.135], [bottom + 0.05, bottom + 0.05], color="#333333", lw=1.1)
+    arrow(axis, (0.135, bottom + 0.05), (0.135, top))
+    axis.text(0.30, 0.245,
+              "next turn: only the message text goes back; the user never sees the belief, the score or the logs",
+              fontsize=7.2, color="#333333")
+
+    # Legend.
+    legend = (
+        ("simulated user", "#e3e3e3"),
+        ("safety", "#f6cfc6"),
+        ("measurement", "#d3ece5"),
+        ("decision", "#f8e3b8"),
+    )
+    x = 0.06
+    for label, colour in legend:
+        axis.add_patch(Rectangle((x, 0.165), 0.014, 0.018, fc=colour, ec="#777777", lw=0.5))
+        axis.text(x + 0.020, 0.174, label, fontsize=7.4, va="center", color="#333333")
+        x += 0.16
+
+    axis.text(0.5, 0.105,
+              "4 and 5 are the controller: a statistical policy, not an LLM. No text is generated there.",
+              ha="center", fontsize=8, color="#333333")
+    axis.text(0.5, 0.065,
+              "The controller never sees the persona's hidden state. It sees the text, then its own estimate of that state.",
+              ha="center", fontsize=8, color="#333333")
+    axis.text(0.5, 0.025, CAVEAT, ha="center", fontsize=7.4, color=GREY)
+
     figure.tight_layout()
     figure.savefig(path, dpi=160)
     plt.close(figure)

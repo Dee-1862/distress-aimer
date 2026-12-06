@@ -21,7 +21,24 @@ under ethics review.
 | `case3.png` | Turns where the visible mood moves one way and the disclosure outcome moves the other |
 | `case4.png` | A conversation stopped by the CrisisAbort stub |
 | `evidence.png` | How every stated secret in the run became knowable |
-| `flow.png` | Where each part of the apparatus runs |
+| `flow.png` | One turn: who replies, where the safety stop sits, and what the controller does |
+
+### Reading `flow.png`
+
+1. The user's reply enters at the top left.
+2. The safety stop looks at it first; if it fires, the conversation ends and nothing
+   else runs.
+3. The frozen perceiver turns the text into numbers (valence, arousal, dominance,
+   hedging, length, slot cues).
+4. The Kalman filter updates the estimate of mood, guard and which secrets are already
+   out.
+5. The controller scores five move categories and picks one. This is the statistical
+   part; it is not a language model.
+6. The renderer turns the chosen move into a message, and only that text goes back to
+   the user. The loop repeats.
+
+The band at the top separates what is true today from what has to be in place before a
+study with people.
 
 ## The four labels
 
