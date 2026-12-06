@@ -1,5 +1,9 @@
 # Running PREY-sim on a cluster
 
+> **On DeltaAI, read [`deltaai.md`](deltaai.md) instead of the generic first-round block
+> below.** DeltaAI is ARM/GH200, has no `cpu` or `gpuA100x4` partition, and has no
+> Ollama installed. The generic scripts assume a mixed x86 cluster.
+
 The mock experiments are CPU-only and finish in under a minute on a laptop. A GPU is
 only needed for the **language-model rungs**: `prey_sim.rung3`, `prey_sim.llm_user` and
 `prey_sim.plumbing --live`. This folder puts those on a SLURM GPU node and keeps the
@@ -194,6 +198,9 @@ Git Credential Manager prompt; after that I can push without a prompt. A GitHub 
 also works. Do not paste a token into this chat.
 
 ## Delta, first round
+
+> DeltaAI users: use [`deltaai.md`](deltaai.md). The block below is for NCSA Delta
+> (x86, `gpuA100x4`) or a similar SLURM system.
 
 ```bash
 # login node

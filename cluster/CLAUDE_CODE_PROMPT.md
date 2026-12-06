@@ -40,6 +40,11 @@ Do not:
 If a command fails, put the exact error in RESULTS.md and stop. Do not guess.
 ```
 
+**DeltaAI variant.** Use `ACCOUNT=bjwh-dtai-gh`, `PARTITION_CPU=test` (or `ghx4`), and
+`PARTITION_GPU=ghx4`. There is no `cpu`/`gpuA100x4` partition and no Ollama, so run
+`PREY_MOCK_ONLY=1 bash cluster/delta_quickstart.sh` and skip the GPU jobs until a
+backend exists. See `cluster/deltaai.md`.
+
 ## What the agent on the laptop will do with it
 
 - Fetch `delta/round-<ROUND>` and read `RESULTS.md`, the CSVs and the job logs.
