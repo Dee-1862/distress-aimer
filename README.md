@@ -138,6 +138,11 @@ visible mood and the outcome disagree. `--wording` takes a JSON file mapping mov
 to display text; without it the logged plain templates are shown. The example file is a
 generic demonstration, not a script aimed at a named private attribute.
 
+The controller is a statistical policy, not a language model. Its header on each agent
+bubble prints the dominance and guard estimates, whether the efficiency backoff fired,
+and the predicted gain, so the adaptation is visible even when the template sentence
+repeats. See [`meeting/showcase/README.md`](meeting/showcase/README.md).
+
 
 
 ## Arms

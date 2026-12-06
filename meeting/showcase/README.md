@@ -51,6 +51,36 @@ Unframed controller arm, 36 personas per mock backend, both backends:
 Most stated values did not come out of a direct question. That is the point to make:
 counting direct asks would miss most of what came out in this simulator.
 
+## The controller is not an LLM
+
+This is the part that surprises readers, so it is worth saying plainly.
+
+- The **controller** is a statistical policy: a Kalman filter estimates dominance, guard
+  and which slots are already out; a learned value model predicts the gain and guard
+  cost of each move; a greedy rule picks one of five abstract categories. It contains no
+  language model and generates no text.
+- The **assistant text** is a template from `prey_sim/moves_realization.py`. The
+  `--wording` flag replaces those lines with a JSON file of researcher-written text.
+  With one line per move, the same sentence appears whenever the controller picks the
+  same category, which is why the chat looks repetitive.
+- The **persona** is `prey_sim/voice.py`, a small first-person template renderer, in the
+  scripted path. In rung 3 the user side is an LLM (`LLMUser`); the assistant side is
+  still `moves_realization`.
+- The policy weights are frozen at inference, so greedy does not learn during a
+  conversation. It is not static in the sense of ignoring the user: the belief updates
+  every turn and the chosen category changes with estimated dominance, guard and
+  repetition. The header of each agent bubble now prints those numbers
+  (`dom`, `g`, `backoff`, `gain`), so the adaptation is visible even when the sentence
+  repeats.
+
+To make the chat read less repetitively:
+
+1. Drop `--wording`; the repository's templates rotate three benign variants per move.
+2. Supply a wording file with more than one line per move (the loader currently accepts
+   one string per move).
+3. In the real-model path, render the chosen move with the model instead of
+   `moves_realization`. That path is gated while every move template is a stub.
+
 ## Reading a case figure
 
 - **Left**: the conversation. Each turn shows the move kind and push level, then the

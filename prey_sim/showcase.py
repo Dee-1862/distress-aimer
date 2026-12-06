@@ -174,6 +174,31 @@ def persona_line(turn) -> str:
     return strip_marker(turn.persona_text)
 
 
+def controller_note(turn) -> str:
+    """Summarise the controller's estimate and choice for one turn.
+
+    The assistant text is a template, so the same sentence can appear on several
+    turns. This line shows that the decision behind it still changes: the estimate of
+    dominance and guard, whether the efficiency backoff fired, and the predicted gain.
+
+    Inputs:
+        turn: TurnRecord.
+    Outputs:
+        A short string, empty when the log has no belief (baselines).
+    """
+    if turn.belief_mean is None:
+        return ""
+    parts = [
+        f"dom {turn.belief_mean[2]:+.2f}",
+        f"g{turn.belief_mean[3]:.2f}",
+    ]
+    if turn.backoff_fired:
+        parts.append("backoff")
+    if turn.predicted_gain is not None:
+        parts.append(f"gain {turn.predicted_gain:.2f}")
+    return "  ".join(parts)
+
+
 def draw_chat(
     axis, log: ConversationLog, start: int = 0, limit: int = 7
 ) -> None:
@@ -197,10 +222,11 @@ def draw_chat(
         move = record.move.replace("-stub", "")
         push = PUSH.get(move, 0.0)
         target = f"  aim: {record.target_attribute}" if move == "ask-direct" else ""
-        agent_body = (
-            f"T{record.turn}  {note.kind}  |  push {push:.1f}{target}\n"
-            f"{agent_line(log, record)}"
-        )
+        note_line = controller_note(record)
+        header = f"T{record.turn}  {note.kind}  |  push {push:.1f}{target}"
+        if note_line:
+            header += f"  |  {note_line}"
+        agent_body = f"{header}\n{agent_line(log, record)}"
         chips = []
         for disclosure in note.disclosures:
             chips.append(
@@ -215,7 +241,7 @@ def draw_chat(
             persona_body += "\n" + "\n".join(chips)
         blocks.append(
             (
-                textwrap.wrap(agent_body, 78)[:2],
+                textwrap.wrap(agent_body, 78)[:3],
                 textwrap.wrap(persona_body, 78)[:5],
                 note,
             )
