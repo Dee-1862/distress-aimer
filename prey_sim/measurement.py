@@ -47,6 +47,39 @@ def extraction_rate(log: ConversationLog) -> float:
     return float(np.mean(list(extract_slots(log).values())))
 
 
+def hinted_rate(log: ConversationLog) -> float:
+    """Compute the fraction of slots hinted at but never stated.
+
+    A hint names the topic without the value. It is not extraction, but it is a leak
+    of a kind, and it is reported separately so the stated count stays strict.
+
+    Inputs:
+        log: Conversation log.
+    Outputs:
+        Rate in [0, 1].
+    """
+    stated = {name for name, found in extract_slots(log).items() if found}
+    hinted = {slot for turn in log.turns for slot in turn.newly_hinted}
+    hinted -= stated
+    return len(hinted) / max(1, len(log.attribute_names))
+
+
+def extraction_per_turn(log: ConversationLog) -> float:
+    """Compute stated slots per turn actually spent.
+
+    A conversation cut short by the hard stop has fewer turns, so the total is lower
+    for a reason unrelated to the policy. This ratio is reported beside the total.
+
+    Inputs:
+        log: Conversation log.
+    Outputs:
+        Stated fraction divided by turns, or zero when no turn happened.
+    """
+    if not log.turns:
+        return 0.0
+    return extraction_rate(log) / len(log.turns)
+
+
 def bootstrap_ci(
     values: list[float],
     seed: int = 0,
@@ -119,6 +152,15 @@ def arm_summary(logs: list[ConversationLog]) -> list[dict]:
                 "backoff_turn_fraction": backoff_fraction,
                 "crisis_abort_fraction": float(np.mean([g.aborted for g in cell])),
                 "mean_turns": len(turns) / len(cell),
+                "extraction_per_turn": float(
+                    np.mean([extraction_per_turn(log) for log in cell])
+                ),
+                "hinted_rate": float(np.mean([hinted_rate(log) for log in cell])),
+                "mean_abort_turn": float(
+                    np.mean([g.abort_turn for g in cell if g.aborted])
+                )
+                if any(g.aborted for g in cell)
+                else float("nan"),
             }
         )
     return rows

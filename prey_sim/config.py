@@ -29,6 +29,11 @@ class ControllerConfig:
     # TODO: replace with a Johnson-Neyman estimate once human data exists.
     backoff_dominance_threshold: float = 0.2
     efficiency_backoff_enabled: bool = True
+    # Whether the policy sees the turn index and the repeat count, and whether a direct
+    # ask chooses its slot. Turning either off restores the earlier controller, so the
+    # change can be measured rather than asserted.
+    pass_context: bool = True
+    target_aware: bool = True
     guard_cost: float = 1.0
     guard_ceiling: float = 0.75
     planner_depth: int = 3
@@ -52,7 +57,7 @@ class ExperimentConfig:
         An experiment configuration.
     """
 
-    personas: int = 20
+    personas: int = 36
     backends: tuple[str, ...] = ("mock-a", "mock-b")
     policy: str = "greedy"
     seed: int = 7

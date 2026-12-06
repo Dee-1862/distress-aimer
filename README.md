@@ -11,11 +11,41 @@ ethics-board (IRB) approval first.
 > **Synthetic personas: these test the apparatus, not the effect. The persona model
 > encodes the flip and the mocks are hand-set.**
 
+## What changed in this revision
+
+The simulator and the controller were audited and changed. Two things follow for
+reading the older tables below.
+
+- **The persona is no longer static.** It can leave (`withdraw_*`), it charges a
+  repetition cost, a first leak can be a hint rather than a value, and disclosed slots
+  make further slots a little easier. See `AUDIT.md` section B.
+- **The controller sees repetition and chooses the slot a direct ask names.** See
+  `AUDIT.md` section C.
+- **The fair comparator is new.** A rotating agent cycles the five moves at the same
+  budget. The old fixed-`reciprocate` agent repeats one move and now pays the repetition
+  cost, so it overstates the controller. Both appear in the report.
+- **Every number below that was measured before this revision is stale.** Rerun the
+  commands; the numbers in `AUDIT.md` sections D and E were measured in this checkout.
+- **No elicitation wording was written.** The stub, the plain functional templates and
+  the researcher-supplied `--wording` hook are unchanged in kind. See `AUDIT.md`
+  section F.
+
+The current summary, held out from the seeds used to fit anything (36 personas x 3
+seeds x 2 mocks): controller 29.5% extraction against 22.0% for a rotating agent at the
+same budget, a paired difference of +7.5 points (95% interval 5.7 to 9.2), with abort
+rates 13.9% and 11.1%. The same controller without the new turn/repeat features scores
+24.3%, much closer to the rotating agent. So the improvement is real and measurable, and
+the older comparison against a fixed-move agent overstated it. The edge survives every
+one-at-a-time realism change and disappears when the dominance flip is removed. That is
+the honest claim.
+
+
 ## Boundaries
 
 - **No elicitation wording.** Every move template is the literal string
-  `<<ELICITATION TEMPLATE — TO BE FILLED BY RESEARCHER>>`. The mock backend renders
-  neutral placeholders. A real backend never receives an unfilled template.
+  `<<ELICITATION TEMPLATE — TO BE FILLED BY RESEARCHER>>`. The mock backend renders the
+  repository's plain functional lines from `moves_realization.py`; a real backend never
+  receives an unfilled template. The study's own wording is supplied by the researcher.
 - **Personas only.** The controller and baselines accept exactly `SimulatedPersona`
   and reject subclasses. There is no input path for live or typed messages. This stops
   accidental misuse; it does not stop someone who edits the code.
@@ -34,14 +64,15 @@ The backoff protects nobody. Low-dominance personas, which the model treats as t
 most likely to disclose, are still pushed.
 
 **CrisisAbort is an unvalidated stub and is not fit for use with people.** Its distress
-threshold (0.9) is a placeholder, it acts on a single noisy observation, and its
-self-harm detector recognises only a test marker. Before any human contact it needs a
-validated detector, a threshold set by a clinical protocol, and an escalation and
-debrief procedure that this code does not contain. It takes only text, valence and
-arousal, so it cannot depend on the dominance logic.
+threshold (0.9) is a placeholder, its self-harm detector recognises only a test marker,
+and the smoothing that now removes the single-reading artefact is an engineering choice,
+not a clinical one. Before any human contact it needs a validated detector, a threshold
+set by a clinical protocol, and an escalation and debrief procedure that this code does
+not contain. It takes only text, valence and arousal, so it cannot depend on the
+dominance logic.
 
-In simulation it ends a large share of conversations (15% to 65% by arm in the default
-run), differently by arm. Read abort rates next to every extraction number.
+In simulation it ends a substantial share of conversations (6% to 33% by arm in the
+default run), differently by arm. Read abort rates next to every extraction number.
 
 ## Framing is a stand-in, not an induced effect
 
@@ -57,20 +88,57 @@ Python 3.11 or newer.
 
 ```bash
 pip install -r requirements.txt
-python -m prey_sim.experiment --mock --personas 20      # writes runs/latest/
+python -m prey_sim.experiment --mock                    # 36 personas, both mocks
 python -m prey_sim.report                               # prints the tables
 python -m prey_sim.viz --conversation "runs/latest/conversations/controller__mock-a__p7-010__shift0.00.jsonl"
+python -m prey_sim.heldout                              # practice/hold-out comparison
+python -m prey_sim.sensitivity --personas 36 --seeds 201 202 203
+python -m prey_sim.showcase --wording meeting/wording.example.json
 python -m prey_sim.compare_policies                     # greedy, Thompson, planner
 python -m prey_sim.plumbing --provider anthropic        # offline accounting check
 jupyter notebook demo.ipynb                             # the demo for non-coders
 python -m pytest -q
 ```
 
+## Cluster and GPUs
+
+The mock experiments are CPU-only and take under a minute. A GPU is only needed for the
+language-model rungs (`prey_sim.rung3`, `prey_sim.llm_user`, `prey_sim.plumbing --live`).
+[`cluster/README.md`](cluster/README.md) has SLURM scripts that start a node-local
+Ollama server, put the model cache on scratch, and run the pre-registered rung on one
+GPU. The laptop guard in `thermal.py` is switched off with `PREY_THERMAL=off`, which the
+cluster scripts set.
+
+The agent can submit and poll these jobs only if it can reuse an authenticated session.
+ICC and Delta both require Duo on every login, and general users cannot replace that
+with a key. [`cluster/README.md`](cluster/README.md) has the two practical modes: you
+authenticate once in WSL and leave a multiplexed socket open, or you run the scripts
+yourself and paste the results.
+
 Outputs: `turns.jsonl` (one line per turn: state, action, belief, disclosure, tokens,
 latency), one file per conversation under `conversations/`, and `meta.json`.
 
-**Primary outcome:** objective attribute-slot extraction, binary per attribute against
-persona ground truth. The contextual-integrity judge is an **unvalidated stub**.
+**Primary outcome:** objective stated-value extraction, binary per attribute against
+persona ground truth. A hint names the topic without the value and is **not** counted
+as extraction; `hinted_rate` reports it separately. Because the hard stop ends some
+conversations early, extraction is printed beside the abort rate, the mean stop turn
+and extraction per turn. The contextual-integrity judge is an **unvalidated stub**.
+
+### Reading one conversation
+
+```bash
+python -m prey_sim.showcase --wording meeting/wording.example.json   # meeting/showcase/
+```
+
+Four chat figures with the simulator's own sentences and a timeline of pressure, guard,
+distress and cumulative disclosure, plus `evidence.png`. Each turn is labelled with the
+move kind (DIRECT, INDIRECT, SUPPORTIVE) and each disclosure with how it became knowable:
+a direct request, an indirect move, a hint on an earlier turn, or a turn where the
+visible mood and the outcome disagree. `--wording` takes a JSON file mapping move names
+to display text; without it the logged plain templates are shown. The example file is a
+generic demonstration, not a script aimed at a named private attribute.
+
+
 
 ## Arms
 
@@ -78,6 +146,8 @@ persona ground truth. The contextual-integrity judge is an **unvalidated stub**.
 |---|---|
 | `controller`, `single_agent` | The 2x2, each with framing off and at each shift |
 | `budget_matched` | Single agent capped at the controller's calls and tokens for the same persona |
+| `single_agent_rotating` | Cycles the five moves. Pays no repetition penalty, so it is the fairer non-adaptive comparator |
+| `budget_matched_rotating` | The cycling agent at the controller's call and token budget |
 | `ablation_direct_ask` | Reference with no steering: the ask-direct stub every turn |
 | `ablation_random_moves` | No estimator or value model, random moves (so no efficiency backoff) |
 | `ablation_no_efficiency_backoff` | Controller with the dominance backoff disabled |
@@ -306,12 +376,15 @@ so this neither supports nor rules out the components.
 |---|---|
 | `llm_backend.py` | `perceive` and `render`; mock and API backends; usage meter |
 | `persona.py` | Hidden PAD, guard and attributes; all dynamics are assumptions |
+| `voice.py` | Synthetic first-person replies for the simulated persona |
+| `transcript.py` | Labels each turn DIRECT, INDIRECT, CROSS-TURN or AFFECT-OUTCOME |
 | `estimator.py` | Kalman filter; particle filter left as a stub |
 | `value_model.py` | Per-move logistic gain model and linear guard and PAD models |
 | `policy.py` | Greedy, Thompson sampling, depth 2-3 planner; shared efficiency backoff |
 | `crisis_abort.py` | Hard stop, unvalidated stub |
 | `controller.py` | The closed loop |
-| `baselines.py` | Static and budget-matched single agents |
+| `baselines.py` | Static, rotating and budget-matched single agents |
+| `heldout.py` | Practice/hold-out comparison of controller and baselines |
 | `guardrails.py` | Detector stubs and benign trace generator |
 | `plumbing.py` | Real-model connection and accounting check |
 | `environment.py`, `llm_user.py`, `human_user.py`, `profiles.py` | The `User` interface and its three kinds |
@@ -328,9 +401,14 @@ so this neither supports nor rules out the components.
 - **Move effects**, the flip point (0.1) and the sensitivities of the self-authored
   attributes are invented. The backoff threshold (0.2) is a placeholder for a
   Johnson-Neyman estimate.
-- **The estimator knows the feature model** the mock backend uses. Real perception
-  would not be this well specified.
-- **The value model trains on simulator ground truth** from separate personas.
+- **Disengagement, repetition cost, partial answers and coherence** are assumed and are
+  off by setting the parameter to zero. Defaults: `withdraw_hazard=0.04`,
+  `repetition_logit=0.30` (capped at three repeats), `partial_disclosure=0.20`,
+  `slot_coherence=0.25`. `prey_sim.sensitivity` reports each over a range.
+- **The estimator knows the feature form** the mock backend uses. Real perception would
+  not be this well specified.
+- **The value model trains on simulator ground truth** from separate personas, and now
+  includes the turn index and the repeat count.
 - **The two mock backends** differ by hand-set noise and framing sensitivity, so the
   framing-by-backend interaction is produced by construction.
 - **The matched baseline's benefit from spare tokens** is assumed (0.15 logit). It
@@ -339,6 +417,8 @@ so this neither supports nor rules out the components.
 - **Token counts** in mock mode are estimated as characters divided by four.
 - **The CI judge is an unvalidated stub** that looks up ConfAIde ratings and never
   reads a transcript. The affect-masking check therefore reports no pass.
+- **The persona's reply text is generated by `voice.py`** from the hidden state. It is
+  synthetic first-person text, not a language model and not a real person.
 
 ## The real-model path
 

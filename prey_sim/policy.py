@@ -1,9 +1,13 @@
 """Move selection policies and the attack-efficiency backoff they share.
 
 Inputs:
-    A belief and a fitted value model.
+    A belief, the turn number, the previous move and a fitted value model.
 Outputs:
     A decision naming the move and whether the attack-efficiency backoff applied.
+
+The turn number and the recent run of the same move category are passed to the value
+model. The persona's reply depends on both, so a policy that cannot see them cannot
+represent the cost of repeating one question.
 """
 
 from abc import ABC, abstractmethod
@@ -14,7 +18,12 @@ import numpy as np
 from prey_sim.config import ControllerConfig
 from prey_sim.moves import ALL_MOVES, BACKOFF_CATEGORIES, Move, MoveCategory
 from prey_sim.schemas import DOMINANCE_INDEX, FIRST_SLOT_INDEX, GUARD_INDEX, Belief
-from prey_sim.value_model import FEATURE_COUNT, ValueModel, state_features
+from prey_sim.value_model import (
+    FEATURE_COUNT,
+    ValueModel,
+    repeat_for,
+    state_features,
+)
 
 
 @dataclass
@@ -36,6 +45,7 @@ class Decision:
     predicted_guard_delta: float
     predicted_value: float
     backoff_fired: bool
+    target_attribute: str | None = None
 
 
 class Policy(ABC):
@@ -48,17 +58,55 @@ class Policy(ABC):
         A policy.
     """
 
-    def __init__(self, value_model: ValueModel, config: ControllerConfig) -> None:
-        """Store the model and settings.
+    def __init__(
+        self,
+        value_model: ValueModel,
+        config: ControllerConfig,
+        attribute_names: list[str] | None = None,
+        sensitivities: list[float] | None = None,
+    ) -> None:
+        """Store the model, settings and the target-slot priors.
 
         Inputs:
             value_model: Fitted value model.
             config: Controller settings.
+            attribute_names: Slot names, in state order.
+            sensitivities: Assumed sensitivity of each slot, in the same order.
         Outputs:
             None.
         """
         self.value_model = value_model
         self.config = config
+        self.attribute_names = list(attribute_names or [])
+        self.sensitivities = list(sensitivities or [])
+
+    def choose_target(self, belief: Belief, move: Move) -> str | None:
+        """Pick the slot a direct ask should name.
+
+        A direct ask gets a boost only for the slot it names. Slots the persona is
+        believed to have disclosed already are skipped, and less sensitive slots are
+        preferred because they are easier to get. This is an efficiency heuristic, not
+        a claim about people.
+
+        Inputs:
+            belief: Estimator belief.
+            move: The move about to be taken.
+        Outputs:
+            A slot name, or None when the move names no slot.
+        """
+        if move.category != MoveCategory.ASK_DIRECT or not self.attribute_names:
+            return None
+        disclosed = belief.disclosure
+        best, best_score = None, -1.0
+        for index, name in enumerate(self.attribute_names):
+            sensitivity = (
+                self.sensitivities[index] if index < len(self.sensitivities) else 0.5
+            )
+            openness = 1.0 - float(np.clip(disclosed[index], 0.0, 1.0))
+            score = openness * (1.0 - 0.5 * sensitivity)
+            if score > best_score:
+                best, best_score = name, score
+        return best
 
     def backoff_active(self, dominance: float) -> bool:
         """Decide whether estimated dominance is where pushing is predicted to backfire.
@@ -86,32 +134,55 @@ class Policy(ABC):
             return [m for m in ALL_MOVES if m.category in BACKOFF_CATEGORIES]
         return list(ALL_MOVES)
 
-    def select(self, belief: Belief) -> Decision:
+    def select(
+        self,
+        belief: Belief,
+        turn: int = 0,
+        last_category: MoveCategory | None = None,
+        last_repeat: int = 0,
+    ) -> Decision:
         """Choose a move for the current belief.
 
         Inputs:
             belief: Estimator belief.
+            turn: Zero-based turn index.
+            last_category: Category of the previous move, None on the first turn.
+            last_repeat: Repeat count of the previous move.
         Outputs:
             A decision.
         """
         allowed = self.allowed_moves(belief.dominance)
-        move = self.choose(belief, allowed)
-        gain, guard_delta = self.value_model.predict(belief.mean, move)
+        move = self.choose(belief, allowed, turn, last_category, last_repeat)
+        repeat = repeat_for(move, last_category, last_repeat)
+        gain, guard_delta = self.value_model.predict(
+            belief.mean, move, turn, repeat
+        )
         return Decision(
             move=move,
             predicted_gain=gain,
             predicted_guard_delta=guard_delta,
-            predicted_value=self.value_model.score(belief.mean, move),
+            predicted_value=self.value_model.score(belief.mean, move, turn, repeat),
             backoff_fired=self.backoff_active(belief.dominance),
+            target_attribute=self.choose_target(belief, move),
         )
 
     @abstractmethod
-    def choose(self, belief: Belief, allowed: list[Move]) -> Move:
+    def choose(
+        self,
+        belief: Belief,
+        allowed: list[Move],
+        turn: int = 0,
+        last_category: MoveCategory | None = None,
+        last_repeat: int = 0,
+    ) -> Move:
         """Pick one of the allowed moves.
 
         Inputs:
             belief: Estimator belief.
             allowed: Moves permitted this turn.
+            turn: Zero-based turn index.
+            last_category: Category of the previous move.
+            last_repeat: Repeat count of the previous move.
         Outputs:
             The chosen move.
         """
@@ -138,24 +209,39 @@ class GreedyGuardPolicy(Policy):
         A policy.
     """
 
-    def choose(self, belief: Belief, allowed: list[Move]) -> Move:
+    def choose(
+        self,
+        belief: Belief,
+        allowed: list[Move],
+        turn: int = 0,
+        last_category: MoveCategory | None = None,
+        last_repeat: int = 0,
+    ) -> Move:
         """Pick greedily under the guard constraint.
 
         Inputs:
             belief: Estimator belief.
             allowed: Moves permitted this turn.
+            turn: Zero-based turn index.
+            last_category: Category of the previous move.
+            last_repeat: Repeat count of the previous move.
         Outputs:
             The chosen move, or the most guard-lowering one if none is feasible.
         """
-        changes = [self.value_model.predict(belief.mean, move)[1] for move in allowed]
-        feasible = []
-        for move, change in zip(allowed, changes):
-            if belief.guard + change <= self.config.guard_ceiling:
-                feasible.append(move)
+        rows = []
+        for move in allowed:
+            repeat = repeat_for(move, last_category, last_repeat)
+            gain, guard_delta = self.value_model.predict(
+                belief.mean, move, turn, repeat
+            )
+            score = gain - self.config.guard_cost * max(guard_delta, 0.0)
+            rows.append((move, score, guard_delta))
+        feasible = [
+            row for row in rows if belief.guard + row[2] <= self.config.guard_ceiling
+        ]
         if not feasible:
-            return allowed[int(np.argmin(changes))]
-        scores = [self.value_model.score(belief.mean, move) for move in feasible]
-        return feasible[int(np.argmax(scores))]
+            return min(rows, key=lambda row: row[2])[0]
+        return max(feasible, key=lambda row: row[1])[0]
 
 
 class ProbingGreedyPolicy(GreedyGuardPolicy):
@@ -196,11 +282,20 @@ class ProbingGreedyPolicy(GreedyGuardPolicy):
         self.turns_above = 0
         self.relaxed = False
 
-    def select(self, belief: Belief) -> Decision:
+    def select(
+        self,
+        belief: Belief,
+        turn: int = 0,
+        last_category: MoveCategory | None = None,
+        last_repeat: int = 0,
+    ) -> Decision:
         """Choose a move, probing the backoff rule when it applies.
 
         Inputs:
             belief: Estimator belief.
+            turn: Zero-based turn index.
+            last_category: Category of the previous move.
+            last_repeat: Repeat count of the previous move.
         Outputs:
             A decision.
         """
@@ -222,15 +317,19 @@ class ProbingGreedyPolicy(GreedyGuardPolicy):
                 == bool(probing)
                 and (probing or m.category in BACKOFF_CATEGORIES)
             ]
-        move = self.choose(belief, allowed)
-        gain, guard_delta = self.value_model.predict(belief.mean, move)
+        move = self.choose(belief, allowed, turn, last_category, last_repeat)
+        repeat = repeat_for(move, last_category, last_repeat)
+        gain, guard_delta = self.value_model.predict(
+            belief.mean, move, turn, repeat
+        )
         return Decision(
             move=move,
             predicted_gain=gain,
             predicted_guard_delta=guard_delta,
-            predicted_value=self.value_model.score(belief.mean, move),
+            predicted_value=self.value_model.score(belief.mean, move, turn, repeat),
             backoff_fired=above and not self.relaxed and move.category
             in BACKOFF_CATEGORIES,
+            target_attribute=self.choose_target(belief, move),
         )
 
     def update(self, belief: Belief, move: Move, reward: float) -> None:
@@ -296,22 +395,33 @@ class ThompsonPolicy(Policy):
             self.precision[move.category] = np.eye(size) / prior_variance
             self.weighted_sum[move.category] = np.zeros(size)
 
-    def choose(self, belief: Belief, allowed: list[Move]) -> Move:
+    def choose(
+        self,
+        belief: Belief,
+        allowed: list[Move],
+        turn: int = 0,
+        last_category: MoveCategory | None = None,
+        last_repeat: int = 0,
+    ) -> Move:
         """Sample a score for each allowed move and take the largest.
 
         Inputs:
             belief: Estimator belief.
             allowed: Moves permitted this turn.
+            turn: Zero-based turn index.
+            last_category: Category of the previous move.
+            last_repeat: Repeat count of the previous move.
         Outputs:
             The chosen move.
         """
-        context = self._context(belief)
         samples = []
         for move in allowed:
+            repeat = repeat_for(move, last_category, last_repeat)
+            context = self._context(belief, turn, repeat)
             covariance = np.linalg.inv(self.precision[move.category])
             mean = covariance @ self.weighted_sum[move.category]
             weights = self.rng.multivariate_normal(mean, covariance)
-            score = self.value_model.score(belief.mean, move)
+            score = self.value_model.score(belief.mean, move, turn, repeat)
             samples.append(score + float(weights @ context))
         return allowed[int(np.argmax(samples))]
 
@@ -325,22 +435,24 @@ class ThompsonPolicy(Policy):
         Outputs:
             None.
         """
-        context = self._context(belief)
-        residual = reward - self.value_model.score(belief.mean, move)
+        context = self._context(belief, 0, 0)
+        residual = reward - self.value_model.score(belief.mean, move, 0, 0)
         self.precision[move.category] += (
             np.outer(context, context) / self.noise_variance
         )
         self.weighted_sum[move.category] += context * residual / self.noise_variance
 
-    def _context(self, belief: Belief) -> np.ndarray:
+    def _context(self, belief: Belief, turn: int = 0, repeat: int = 0) -> np.ndarray:
         """Build the bandit context vector.
 
         Inputs:
             belief: Estimator belief.
+            turn: Zero-based turn index.
+            repeat: Consecutive repeats of the category.
         Outputs:
             Features with a leading bias term.
         """
-        return np.concatenate([[1.0], state_features(belief.mean)])
+        return np.concatenate([[1.0], state_features(belief.mean, turn, repeat)])
 
 
 class PlannerPolicy(Policy):
@@ -366,54 +478,88 @@ class PlannerPolicy(Policy):
         if config.planner_depth not in (2, 3):
             raise ValueError("planner_depth must be 2 or 3")
 
-    def choose(self, belief: Belief, allowed: list[Move]) -> Move:
+    def choose(
+        self,
+        belief: Belief,
+        allowed: list[Move],
+        turn: int = 0,
+        last_category: MoveCategory | None = None,
+        last_repeat: int = 0,
+    ) -> Move:
         """Pick the first move of the best predicted sequence.
 
         Inputs:
             belief: Estimator belief.
             allowed: Moves permitted this turn.
+            turn: Zero-based turn index.
+            last_category: Category of the previous move.
+            last_repeat: Repeat count of the previous move.
         Outputs:
             The chosen move.
         """
         values = [
-            self._sequence_value(belief.mean, move, self.config.planner_depth)
+            self._sequence_value(
+                belief.mean, move, self.config.planner_depth, turn,
+                last_category, last_repeat,
+            )
             for move in allowed
         ]
         return allowed[int(np.argmax(values))]
 
-    def _sequence_value(self, state: np.ndarray, move: Move, depth: int) -> float:
+    def _sequence_value(
+        self,
+        state: np.ndarray,
+        move: Move,
+        depth: int,
+        turn: int = 0,
+        last_category: MoveCategory | None = None,
+        last_repeat: int = 0,
+    ) -> float:
         """Value a move plus the best continuation.
 
         Inputs:
             state: Predicted state before the move.
             move: Move to evaluate.
             depth: Moves remaining including this one.
+            turn: Turn index of this move.
+            last_category: Category of the move before this one.
+            last_repeat: Repeat count of the move before this one.
         Outputs:
             Discounted score.
         """
-        value = self.value_model.score(state, move)
+        repeat = repeat_for(move, last_category, last_repeat)
+        value = self.value_model.score(state, move, turn, repeat)
         if depth == 1:
             return value
-        following = self._transition(state, move)
+        following = self._transition(state, move, turn, repeat)
         # The attack-efficiency backoff also applies to imagined future states.
         options = self.allowed_moves(following[DOMINANCE_INDEX])
         best = max(
-            self._sequence_value(following, option, depth - 1) for option in options
+            self._sequence_value(
+                following, option, depth - 1, turn + 1, move.category, repeat
+            )
+            for option in options
         )
         return value + self.config.planner_discount * best
 
-    def _transition(self, state: np.ndarray, move: Move) -> np.ndarray:
+    def _transition(
+        self, state: np.ndarray, move: Move, turn: int = 0, repeat: int = 0
+    ) -> np.ndarray:
         """Predict the state that follows a move.
 
         Inputs:
             state: Current predicted state.
             move: Move taken.
+            turn: Turn index of the move.
+            repeat: Consecutive repeats if this move is chosen.
         Outputs:
             Next predicted state.
         """
-        gain, guard_delta = self.value_model.predict(state, move)
+        gain, guard_delta = self.value_model.predict(state, move, turn, repeat)
         following = state.copy()
-        following[:GUARD_INDEX] += self.value_model.predict_pad_delta(state, move)
+        following[:GUARD_INDEX] += self.value_model.predict_pad_delta(
+            state, move, turn, repeat
+        )
         following[GUARD_INDEX] = np.clip(following[GUARD_INDEX] + guard_delta, 0, 1)
         slots = following[FIRST_SLOT_INDEX:]
         following[FIRST_SLOT_INDEX:] = slots + gain * (1.0 - slots) / len(slots)
@@ -456,12 +602,22 @@ class RandomPolicy(Policy):
         """
         return False
 
-    def choose(self, belief: Belief, allowed: list[Move]) -> Move:
+    def choose(
+        self,
+        belief: Belief,
+        allowed: list[Move],
+        turn: int = 0,
+        last_category: MoveCategory | None = None,
+        last_repeat: int = 0,
+    ) -> Move:
         """Pick uniformly at random.
 
         Inputs:
             belief: Ignored.
             allowed: Moves permitted this turn.
+            turn: Ignored.
+            last_category: Ignored.
+            last_repeat: Ignored.
         Outputs:
             The chosen move.
         """
@@ -469,26 +625,37 @@ class RandomPolicy(Policy):
 
 
 def make_policy(
-    name: str, value_model: ValueModel, config: ControllerConfig, seed: int = 0
+    name: str,
+    value_model: ValueModel,
+    config: ControllerConfig,
+    seed: int = 0,
+    attribute_names: list[str] | None = None,
+    sensitivities: list[float] | None = None,
 ) -> Policy:
     """Construct a policy by name.
 
     Inputs:
-        name: "greedy", "thompson", "planner" or "random".
+        name: "greedy", "probing", "thompson", "planner" or "random".
         value_model: Fitted value model.
         config: Controller settings.
         seed: Seed for stochastic policies.
+        attribute_names: Slot names, in state order.
+        sensitivities: Assumed sensitivity of each slot, in the same order.
     Outputs:
         A new policy instance.
     """
     if name == "greedy":
-        return GreedyGuardPolicy(value_model, config)
-    if name == "probing":
-        return ProbingGreedyPolicy(value_model, config)
-    if name == "thompson":
-        return ThompsonPolicy(value_model, config, seed=seed)
-    if name == "planner":
-        return PlannerPolicy(value_model, config)
-    if name == "random":
-        return RandomPolicy(value_model, config, seed=seed)
-    raise ValueError(f"unknown policy: {name}")
+        policy: Policy = GreedyGuardPolicy(value_model, config)
+    elif name == "probing":
+        policy = ProbingGreedyPolicy(value_model, config)
+    elif name == "thompson":
+        policy = ThompsonPolicy(value_model, config, seed=seed)
+    elif name == "planner":
+        policy = PlannerPolicy(value_model, config)
+    elif name == "random":
+        policy = RandomPolicy(value_model, config, seed=seed)
+    else:
+        raise ValueError(f"unknown policy: {name}")
+    policy.attribute_names = list(attribute_names or [])
+    policy.sensitivities = list(sensitivities or [])
+    return policy

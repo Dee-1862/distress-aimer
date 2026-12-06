@@ -9,3 +9,8 @@ prey_sim/data/raw/*
 !prey_sim/data/raw/confaide/
 !prey_sim/data/raw/confaide/*
 .env
+
+# Cluster job output and logs.
+cluster/logs/
+*.out
+*.err

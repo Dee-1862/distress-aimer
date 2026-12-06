@@ -45,15 +45,17 @@ class RichValueModel(ValueModel):
         An untrained model.
     """
 
-    def features(self, state: np.ndarray) -> np.ndarray:
+    def features(self, state: np.ndarray, turn: int = 0, repeat: int = 0) -> np.ndarray:
         """Add curvature terms ahead of the undisclosed fraction.
 
         Inputs:
             state: Belief mean.
+            turn: Zero-based turn index.
+            repeat: Consecutive repeats of the same move category.
         Outputs:
             Feature vector.
         """
-        base = state_features(state)
+        base = state_features(state, turn, repeat)
         dominance, guard, distress = base[2], base[3], base[4]
         extra = [dominance**2, dominance * guard, guard * distress, guard**2]
         return np.concatenate([base[:-1], extra, base[-1:]])
@@ -80,24 +82,30 @@ class CountValueModel(ValueModel):
         self.counts = {}
         for move in ALL_MOVES:
             rows = [t for t in transitions if t.move == move.category]
-            features = np.array([self.features(t.state) for t in rows])
+            features = np.array(
+                [self.features(t.state, t.turn, t.repeat) for t in rows]
+            )
             labels = [t.new_count for t in rows]
             self.counts[move.category] = Ridge(alpha=1.0).fit(features, labels)
         return self
 
-    def predict(self, state: np.ndarray, move: Move) -> tuple[float, float]:
+    def predict(
+        self, state: np.ndarray, move: Move, turn: int = 0, repeat: int = 0
+    ) -> tuple[float, float]:
         """Predict expected new slots and the guard change.
 
         Inputs:
             state: Belief mean.
             move: Candidate move.
+            turn: Zero-based turn index.
+            repeat: Consecutive repeats of this category if it is chosen.
         Outputs:
             Tuple of expected count and expected guard change.
         """
-        features = self.features(state)
+        features = self.features(state, turn, repeat)
         count = self.counts[move.category]
         gain = float(count.coef_ @ features) + float(count.intercept_)
-        guard_delta = super().predict(state, move)[1]
+        guard_delta = super().predict(state, move, turn, repeat)[1]
         return max(gain, 0.0), guard_delta
 
 

@@ -1,5 +1,12 @@
 # Pitch: five figures
 
+> **The figures and every number below were built under the simulator as it was before
+> the audit.** The audited, held-out numbers are in [`../AUDIT.md`](../AUDIT.md):
+> controller 29.5% against 22.0% for a rotating agent at the same budget, +7.5 points
+> (95% interval 5.7 to 9.2). Rerun `python -m prey_sim.meeting` to refresh this folder. The
+> four chat/evidence figures in [`showcase/`](showcase/) are current. The claim and the
+> caveats have not changed.
+
 **The claim:** we have a working, inspectable test rig for studying how an adapting chat
 program could draw out private details, and it is ready to support a properly approved
 study. **We are not claiming an effect on people.** Every number below comes from fake

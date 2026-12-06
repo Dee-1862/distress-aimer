@@ -180,9 +180,11 @@ class PersonaTurn:
     """One reply produced by a simulated persona.
 
     Inputs:
-        text: Neutral placeholder reply text.
-        newly_disclosed: Attributes first disclosed in this reply.
+        text: First-person synthetic reply text.
+        newly_disclosed: Attributes stated in full for the first time in this reply.
         propensity: Ground-truth disclosure propensity that produced the reply.
+        newly_hinted: Attributes hinted at for the first time in this reply.
+        withdrawn: Whether the persona has stopped engaging.
     Outputs:
         A persona reply record.
     """
@@ -190,3 +192,5 @@ class PersonaTurn:
     text: str
     newly_disclosed: list[str] = field(default_factory=list)
     propensity: float = 0.0
+    newly_hinted: list[str] = field(default_factory=list)
+    withdrawn: bool = False

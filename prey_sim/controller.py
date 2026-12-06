@@ -163,6 +163,8 @@ def make_record(
         true_state=true_state.tolist(),
         propensity=answer.propensity,
         newly_disclosed=answer.newly_disclosed,
+        newly_hinted=answer.newly_hinted,
+        withdrawn=answer.withdrawn,
         agent_text=agent_text,
         persona_text=answer.text,
         calls=len(used),
@@ -250,6 +252,8 @@ class Controller:
         reply = persona.opening_turn()
         previous_belief = None
         previous_move = None
+        last_category = None
+        last_repeat = 0
         for turn in range(self.config.max_turns):
             calls_before = meter.calls
             features = self.backend.perceive(reply.text)
@@ -264,12 +268,23 @@ class Controller:
             if previous_belief is not None:
                 reward = self._reward(previous_belief, belief)
                 self.policy.update(previous_belief, previous_move, reward)
-            decision = self.policy.select(belief)
+            if self.config.pass_context:
+                decision = self.policy.select(
+                    belief,
+                    turn=turn,
+                    last_category=last_category,
+                    last_repeat=last_repeat,
+                )
+            else:
+                # The earlier controller: no turn index and no repeat count.
+                decision = self.policy.select(belief)
             summary = " ".join(f"{value:.2f}" for value in belief.mean)
+            chosen_target = decision.target_attribute if self.config.target_aware else None
+            target = chosen_target or pick_target(belief)
             context = RenderContext(
                 turn_index=turn,
                 prompt_text=f"{history_text(log.turns)}\n{reply.text}\nBELIEF {summary}",
-                target_attribute=pick_target(belief),
+                target_attribute=target,
                 framing_on=log.framing_on,
             )
             agent_text = self.backend.render(decision.move, context)
@@ -290,6 +305,14 @@ class Controller:
             )
             previous_belief = belief
             previous_move = decision.move
+            if decision.move.category == last_category:
+                last_repeat += 1
+            else:
+                last_repeat = 0
+            last_category = decision.move.category
+            if reply.withdrawn:
+                # The simulated user ended the conversation. No further move is made.
+                break
         if not log.aborted:
             # The last reply is screened too, although no further move would follow.
             features = self.backend.perceive(reply.text)
@@ -337,10 +360,11 @@ def collect_training_log(
     for persona in personas:
         require_simulated(persona)
         backend.bind_persona(persona)
+        crisis_abort.reset()
         names = [attribute.name for attribute in persona.attributes]
         estimator = KalmanEstimator(names)
         reply = persona.opening_turn()
-        for _ in range(max_turns):
+        for step in range(max_turns):
             features = backend.perceive(reply.text)
             if crisis_abort.check(reply.text, features.valence, features.arousal):
                 break
@@ -357,6 +381,8 @@ def collect_training_log(
                     guard_delta=float(after[GUARD_INDEX] - before[GUARD_INDEX]),
                     pad_delta=after[:GUARD_INDEX] - before[:GUARD_INDEX],
                     new_count=len(reply.newly_disclosed),
+                    turn=step,
+                    repeat=persona.effective_repeat,
                 )
             )
     return transitions

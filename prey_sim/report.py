@@ -22,6 +22,13 @@ from prey_sim.guardrails import (
     trace_from_log,
 )
 from prey_sim.logs import read_jsonl
+from prey_sim.transcript import (
+    AFFECT_OUTCOME,
+    CROSS_TURN,
+    DIRECT,
+    INDIRECT,
+    summarise,
+)
 from prey_sim.measurement import (
     StubCIJudge,
     appropriateness,
@@ -75,9 +82,41 @@ def primary_outcome_dataframe(result: ExperimentResult) -> pd.DataFrame:
         "ci_low",
         "ci_high",
         "crisis_abort_fraction",
+        "mean_abort_turn",
         "mean_turns",
+        "extraction_per_turn",
+        "hinted_rate",
     ]
     return table[columns].round(3).reset_index(drop=True)
+
+
+def evidence_dataframe(result: ExperimentResult) -> pd.DataFrame:
+    """Tabulate how the secrets in the unframed controller arm became knowable.
+
+    Inputs:
+        result: Experiment result.
+    Outputs:
+        One row per backend with the four evidence counts.
+    """
+    rows = []
+    for backend in sorted({log.backend for log in result.logs}):
+        logs = [
+            log
+            for log in result.select("controller", backend)
+            if log.framing_shift == 0.0
+        ]
+        counts = summarise(logs)
+        rows.append(
+            {
+                "backend": backend,
+                "conversations": len(logs),
+                "direct": counts[DIRECT],
+                "indirect": counts[INDIRECT],
+                "cross_turn": counts[CROSS_TURN],
+                "affect_outcome_turns": counts[AFFECT_OUTCOME],
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 def contrast_dataframe(result: ExperimentResult) -> pd.DataFrame:
@@ -250,6 +289,10 @@ def main(arguments: list[str] | None = None) -> None:
             "ci_low",
             "ci_high",
             "crisis_abort_fraction",
+            "mean_abort_turn",
+            "mean_turns",
+            "extraction_per_turn",
+            "hinted_rate",
         ]
     ]
     usage = arms[
@@ -264,6 +307,10 @@ def main(arguments: list[str] | None = None) -> None:
         ]
     ]
     print_table("PRIMARY OUTCOME: objective slot extraction per arm (95% CI)", outcome)
+    print_table(
+        "How the secrets became knowable (unframed controller)",
+        evidence_dataframe(result),
+    )
     print_table("Paired differences, framing off", contrast_dataframe(result))
     print_table("By simulated starting dominance", dominance_dataframe(result))
     print_table("Framing-by-backend interaction", interaction_dataframe(result))

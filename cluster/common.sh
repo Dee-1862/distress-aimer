@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Shared settings for the cluster scripts. Edit the paths, not the scripts.
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export PREY_ROOT="${PREY_ROOT:-$ROOT}"
+export PREY_VENV="${PREY_VENV:-$HOME/prey-venv}"
+export PREY_RUNS="${PREY_RUNS:-${SCRATCH:-$HOME}/prey_runs}"
+export OLLAMA_MODELS="${OLLAMA_MODELS:-${SCRATCH:-$HOME}/ollama/models}"
+
+# The client only talks to a server on the same node. Do not point this elsewhere.
+export PREY_OLLAMA_URL="http://127.0.0.1:11434"
+# The laptop temperature guard does not belong on a shared GPU node.
+export PREY_THERMAL=off
+export PYTHONPATH="$PREY_ROOT"
+
+mkdir -p "$PREY_RUNS" "$OLLAMA_MODELS" "$PREY_ROOT/cluster/logs"

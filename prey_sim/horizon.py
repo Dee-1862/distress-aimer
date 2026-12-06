@@ -104,6 +104,7 @@ def collect_steps(world: World, count: int, seed: int) -> list[Step]:
     for spec in generate_persona_specs(count, seed + 1000):
         persona = world.persona(spec)
         backend.bind_persona(persona)
+        monitor.reset()
         estimator = KalmanEstimator(world.attribute_names)
         reply = persona.opening_turn()
         previous = None
@@ -160,7 +161,7 @@ class HorizonValue:
             base = self.rich.features(state)
         turns = ControllerConfig().max_turns
         remaining = (turns - turn) / turns
-        return np.concatenate([[1.0], base, [remaining, remaining * base[-1]]])
+        return np.concatenate([[1.0], base, [remaining, remaining * base[6]]])
 
     def fit(self, steps: list[Step]) -> "HorizonValue":
         """Run fitted Q iteration with a small ridge penalty.

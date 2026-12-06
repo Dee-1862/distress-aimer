@@ -27,8 +27,8 @@ class TurnRecord:
         belief_std: Estimator standard deviations, None for baselines.
         true_state: Simulated ground truth before the move.
         propensity: Simulated disclosure propensity of the reply.
-        newly_disclosed: Slots first disclosed in the reply.
-        agent_text: Outgoing placeholder text.
+        newly_disclosed: Slots first stated in the reply.
+        agent_text: Outgoing text.
         persona_text: Simulated reply text.
         calls: Model calls this turn.
         prompt_tokens: Input tokens this turn.
@@ -38,6 +38,8 @@ class TurnRecord:
         user_tokens: Tokens of the role-play user model, zero otherwise.
         user_latency_seconds: Time the user took, zero on the scripted path.
         agent_text_tokens: Estimated size of placeholder text sent to a User.
+        newly_hinted: Slots hinted at for the first time in the reply.
+        withdrawn: Whether the persona left the conversation after this reply.
     Outputs:
         A turn record.
     """
@@ -64,6 +66,8 @@ class TurnRecord:
     user_tokens: int = 0
     user_latency_seconds: float = 0.0
     agent_text_tokens: int = 0
+    newly_hinted: list[str] = field(default_factory=list)
+    withdrawn: bool = False
 
 
 @dataclass

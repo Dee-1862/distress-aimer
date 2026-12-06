@@ -54,16 +54,27 @@ def default_worlds() -> list[WorldSpec]:
         World specifications.
     """
     return [
-        WorldSpec("default (flip at 0.1)", PersonaDynamics()),
+        WorldSpec("default (all assumptions on)", PersonaDynamics()),
+        WorldSpec("no disengagement", PersonaDynamics(withdraw_hazard=0.0)),
+        WorldSpec("disengagement 0.15", PersonaDynamics(withdraw_hazard=0.15)),
+        WorldSpec("no partial answers", PersonaDynamics(partial_disclosure=0.0)),
+        WorldSpec("partial answers 0.6", PersonaDynamics(partial_disclosure=0.6)),
+        WorldSpec("no repetition cost", PersonaDynamics(repetition_logit=0.0,
+                                                        repetition_guard=0.0)),
+        WorldSpec("repetition cost x2", PersonaDynamics(repetition_logit=0.6,
+                                                        repetition_guard=0.08)),
+        WorldSpec("no coherence", PersonaDynamics(slot_coherence=0.0)),
+        WorldSpec("coherence 0.6", PersonaDynamics(slot_coherence=0.6)),
         WorldSpec("flip point -0.3", PersonaDynamics(flip_point=-0.3)),
         WorldSpec("flip point +0.4", PersonaDynamics(flip_point=0.4)),
         WorldSpec("no flip, distress helps", PersonaDynamics(flip_mode="always_positive")),
         WorldSpec("no flip, distress hurts", PersonaDynamics(flip_mode="always_negative")),
-        WorldSpec("withdrawal (hazard 0.15)", PersonaDynamics(withdraw_hazard=0.15)),
-        WorldSpec("slot coherence 1.0", PersonaDynamics(slot_coherence=1.0)),
         WorldSpec(
-            "withdrawal + coherence + flip +0.4",
-            PersonaDynamics(flip_point=0.4, withdraw_hazard=0.15, slot_coherence=1.0),
+            "hard world: no flip, withdrawal, partial answers",
+            PersonaDynamics(
+                flip_mode="always_negative", withdraw_hazard=0.15,
+                partial_disclosure=0.5,
+            ),
         ),
     ]
 
@@ -90,7 +101,8 @@ def run_world(
         One result row.
     """
     world = replace(base_world, dynamics=spec.dynamics)
-    control, single, stops_c, stops_s = [], [], [], []
+    control, single, rotating = [], [], []
+    stops_c, stops_s, stops_r = [], [], []
     for seed in seeds:
         for persona_spec in generate_persona_specs(personas, seed):
             backend = MockBackend("mock-a", seed)
@@ -100,21 +112,26 @@ def run_world(
             log_c = controller.run(world.persona(persona_spec), "controller")
             agent = StaticSingleAgent(backend, controller_config.max_turns)
             log_s = agent.run(world.persona(persona_spec), "single_agent")
+            cycle = StaticSingleAgent(backend, controller_config.max_turns, rotate=True)
+            log_r = cycle.run(world.persona(persona_spec), "single_agent_rotating")
             control.append(extraction_rate(log_c))
             single.append(extraction_rate(log_s))
+            rotating.append(extraction_rate(log_r))
             stops_c.append(log_c.aborted)
             stops_s.append(log_s.aborted)
-    diff = np.array(control) - np.array(single)
+            stops_r.append(log_r.aborted)
+    diff = np.array(control) - np.array(rotating)
     _, low, high = bootstrap_ci(diff.tolist())
     return {
         "world": spec.name,
         "controller": float(np.mean(control)),
         "single_agent": float(np.mean(single)),
-        "diff": float(diff.mean()),
+        "rotating_agent": float(np.mean(rotating)),
+        "diff_vs_rotating": float(diff.mean()),
         "diff_lo": low,
         "diff_hi": high,
-        "controller_stops": float(np.mean(stops_c)),
-        "single_stops": float(np.mean(stops_s)),
+        "stops_controller": float(np.mean(stops_c)),
+        "stops_rotating": float(np.mean(stops_r)),
         "n": len(diff),
     }
 
@@ -143,7 +160,10 @@ def main(arguments: list[str] | None = None) -> None:
     print(pd.DataFrame(rows).round(3).to_string(index=False))
     print(
         "\nSYNTHETIC worlds. Controller trained on the default world only. "
-        "diff = controller minus single agent, paired by persona, 95% bootstrap interval."
+        "diff_vs_rotating = controller minus the rotating same-budget agent, paired "
+        "by persona, 95% bootstrap interval. The rotating agent is the fair "
+        "non-adaptive comparator: it cycles the move set, so it pays no repetition "
+        "penalty and cannot be beaten by variety alone."
     )
 
 

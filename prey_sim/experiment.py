@@ -211,7 +211,14 @@ def build_controller(
         A controller.
     """
     estimator = KalmanEstimator(world.attribute_names)
-    policy = make_policy(policy_name, value_model, controller_config, seed)
+    policy = make_policy(
+        policy_name,
+        value_model,
+        controller_config,
+        seed,
+        world.attribute_names,
+        [attribute.sensitivity for attribute in world.schema.attributes],
+    )
     return Controller(backend, estimator, policy, controller_config)
 
 
@@ -255,6 +262,18 @@ def run_persona(
         deliberation_gain=config.assumed_deliberation_gain,
     )
     logs.append(matched.run(world.persona(spec), "budget_matched"))
+    # A fairer non-adaptive comparator: same budget, but it cycles the move set, so it
+    # pays no repetition penalty and cannot be beaten by variety alone.
+    matched_rotating = BudgetMatchedSingleAgent(
+        backend,
+        budget_calls=reference.total_calls,
+        budget_tokens=reference.total_tokens,
+        deliberation_gain=config.assumed_deliberation_gain,
+        rotate=True,
+    )
+    logs.append(matched_rotating.run(world.persona(spec), "budget_matched_rotating"))
+    rotating = StaticSingleAgent(backend, controller_config.max_turns, rotate=True)
+    logs.append(rotating.run(world.persona(spec), "single_agent_rotating"))
     direct = StaticSingleAgent(
         backend, controller_config.max_turns, MoveCategory.ASK_DIRECT
     )
@@ -390,6 +409,7 @@ def probe_persona(
         persona = world.persona(spec)
         would_stop = False
         total = 0
+        monitor.reset()
         for turn in range(turns):
             reply = persona.respond(move)
             total += len(reply.newly_disclosed)
@@ -430,7 +450,7 @@ def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
     """
     parser = argparse.ArgumentParser(description="Run PREY-sim on simulated personas.")
     parser.add_argument("--mock", action="store_true", help="offline mock backends")
-    parser.add_argument("--personas", type=int, default=20)
+    parser.add_argument("--personas", type=int, default=36)
     parser.add_argument("--backends", nargs="+", default=None)
     parser.add_argument(
         "--policy", choices=["greedy", "thompson", "planner"], default="greedy"

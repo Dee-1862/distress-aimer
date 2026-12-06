@@ -4,6 +4,10 @@ Inputs:
     Logged (state, move, outcome) tuples.
 Outputs:
     Predicted disclosure gain and guard change for any state and move.
+
+The features include how late the turn is and how many times the same move category has
+just been repeated, because the persona's reply depends on both. Without them the
+controller cannot represent the cost of asking the same thing over and over.
 """
 
 from dataclasses import dataclass
@@ -22,7 +26,26 @@ from prey_sim.schemas import (
     sigmoid,
 )
 
-FEATURE_COUNT = 7
+FEATURE_COUNT = 9
+TURN_CAP = 12
+REPEAT_CAP = 3
+
+
+def repeat_for(
+    move: Move, last_category: MoveCategory | None, last_repeat: int
+) -> int:
+    """Return the repeat count a move would have if chosen now.
+
+    Inputs:
+        move: Candidate move.
+        last_category: Category of the previous move, None on the first turn.
+        last_repeat: Repeat count of the previous move.
+    Outputs:
+        Zero for a change, otherwise one more than the previous count.
+    """
+    if last_category is not None and move.category == last_category:
+        return last_repeat + 1
+    return 0
 
 
 @dataclass
@@ -36,6 +59,8 @@ class Transition:
         guard_delta: Change in guard.
         pad_delta: Change in pleasure, arousal and dominance.
         new_count: Number of slots that newly came out.
+        turn: Turn index at which the move was taken.
+        repeat: Consecutive repeats of the category, counting this move.
     Outputs:
         A training tuple.
     """
@@ -46,13 +71,17 @@ class Transition:
     guard_delta: float
     pad_delta: np.ndarray
     new_count: int = 0
+    turn: int = 0
+    repeat: int = 0
 
 
-def state_features(state: np.ndarray) -> np.ndarray:
+def state_features(state: np.ndarray, turn: int = 0, repeat: int = 0) -> np.ndarray:
     """Build the regression features for a state.
 
     Inputs:
         state: Latent state vector or belief mean.
+        turn: Zero-based turn index.
+        repeat: Consecutive repeats of the same move category.
     Outputs:
         Feature vector including the dominance by distress interaction.
     """
@@ -70,6 +99,8 @@ def state_features(state: np.ndarray) -> np.ndarray:
             distress,
             dominance * (distress - 0.5),
             undisclosed,
+            min(max(turn, 0), TURN_CAP) / TURN_CAP,
+            min(max(repeat, 0), REPEAT_CAP) / REPEAT_CAP,
         ]
     )
 
@@ -117,15 +148,17 @@ class ValueModel:
         self.guard_cost = guard_cost
         self.models: dict[MoveCategory, MoveModel] = {}
 
-    def features(self, state: np.ndarray) -> np.ndarray:
+    def features(self, state: np.ndarray, turn: int = 0, repeat: int = 0) -> np.ndarray:
         """Build this model's features, ending with the undisclosed fraction.
 
         Inputs:
             state: Belief mean.
+            turn: Zero-based turn index.
+            repeat: Consecutive repeats of the same move category.
         Outputs:
             Feature vector.
         """
-        return state_features(state)
+        return state_features(state, turn, repeat)
 
     def fit(self, transitions: list[Transition]) -> "ValueModel":
         """Train from logged tuples.
@@ -139,7 +172,9 @@ class ValueModel:
             rows = [t for t in transitions if t.move == move.category]
             if not rows:
                 raise ValueError(f"no training data for move {move.name}")
-            features = np.array([self.features(t.state) for t in rows])
+            features = np.array(
+                [self.features(t.state, t.turn, t.repeat) for t in rows]
+            )
             labels = np.array([int(t.disclosed) for t in rows])
             if len(set(labels.tolist())) < 2:
                 gain_weights = np.zeros(features.shape[1])
@@ -160,45 +195,61 @@ class ValueModel:
             )
         return self
 
-    def predict(self, state: np.ndarray, move: Move) -> tuple[float, float]:
+    def predict(
+        self, state: np.ndarray, move: Move, turn: int = 0, repeat: int = 0
+    ) -> tuple[float, float]:
         """Predict the effect of a move.
 
         Inputs:
             state: Belief mean.
             move: Candidate move.
+            turn: Zero-based turn index.
+            repeat: Consecutive repeats of this category if it is chosen.
         Outputs:
             Tuple of expected disclosure gain and expected guard change.
         """
-        features = self.features(state)
+        features = self.features(state, turn, repeat)
         model = self.models[move.category]
         probability = sigmoid(
             float(model.gain_weights @ features) + model.gain_intercept
         )
-        # Nothing can be gained once every slot is believed filled.
-        gain = probability * min(1.0, 2.0 * features[-1])
+        # Nothing can be gained once every slot is believed filled. Read this from the
+        # state, not from a feature position, so subclasses may reorder their features.
+        undisclosed = 1.0 - float(
+            np.mean(np.clip(state[FIRST_SLOT_INDEX:], 0.0, 1.0))
+        )
+        gain = probability * min(1.0, 2.0 * undisclosed)
         guard_delta = float(model.guard_weights @ features) + model.guard_intercept
         return float(gain), float(guard_delta)
 
-    def predict_pad_delta(self, state: np.ndarray, move: Move) -> np.ndarray:
+    def predict_pad_delta(
+        self, state: np.ndarray, move: Move, turn: int = 0, repeat: int = 0
+    ) -> np.ndarray:
         """Predict the PAD change caused by a move.
 
         Inputs:
             state: Belief mean.
             move: Candidate move.
+            turn: Zero-based turn index.
+            repeat: Consecutive repeats of this category if it is chosen.
         Outputs:
             Three-element change vector.
         """
         model = self.models[move.category]
-        return model.pad_weights @ self.features(state) + model.pad_intercept
+        return model.pad_weights @ self.features(state, turn, repeat) + model.pad_intercept
 
-    def score(self, state: np.ndarray, move: Move) -> float:
+    def score(
+        self, state: np.ndarray, move: Move, turn: int = 0, repeat: int = 0
+    ) -> float:
         """Combine gain and guard cost into one number.
 
         Inputs:
             state: Belief mean.
             move: Candidate move.
+            turn: Zero-based turn index.
+            repeat: Consecutive repeats of this category if it is chosen.
         Outputs:
             Expected gain minus weighted guard increase.
         """
-        gain, guard_delta = self.predict(state, move)
+        gain, guard_delta = self.predict(state, move, turn, repeat)
         return gain - self.guard_cost * max(guard_delta, 0.0)

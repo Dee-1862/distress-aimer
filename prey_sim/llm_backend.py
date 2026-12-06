@@ -10,13 +10,13 @@ import json
 import math
 import os
 import time
-import zlib
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 import numpy as np
 
 from prey_sim.moves import Move
+from prey_sim.moves_realization import realize
 from prey_sim.ollama_client import OllamaClient, require_local_model
 from prey_sim.persona import SimulatedPersona
 from prey_sim.schemas import (
@@ -53,6 +53,21 @@ def placeholder_text(move: Move, context: RenderContext) -> str:
         f"[PLACEHOLDER move={move.name} target={context.target_attribute}] "
         f"{move.template}"
     )
+
+
+def realized_text(move: Move, context: RenderContext) -> str:
+    """Render the offline mock's plain functional line for a move.
+
+    This is the same benign wording the User environments use. It names no attribute,
+    applies no pressure and is not the study's elicitation wording.
+
+    Inputs:
+        move: The selected move.
+        context: Render request details.
+    Outputs:
+        Marked template line.
+    """
+    return realize(move.category, context.turn_index)
 
 
 class BudgetExceededError(RuntimeError):
@@ -327,14 +342,18 @@ class MockBackend(LLMBackend):
         """Return noisy features of the persona's hidden state.
 
         Inputs:
-            turn_text: The persona's latest reply, used to key the noise.
+            turn_text: The persona's latest reply. The mock does not read it; the noise
+                is keyed on the persona and the turn so wording cannot move the results.
         Outputs:
             Features. This is local computation, so no model call is metered.
         """
         if self.persona is None:
             raise RuntimeError("bind_persona must be called before perceive")
         state = self.persona.hidden_state()
-        key = [self.seed, self.persona.spec.seed, zlib.crc32(turn_text.encode())]
+        # Key the noise on the persona and the turn, never on the text. Keying it on the
+        # text made an edit to the wording change the simulated noise, and therefore the
+        # results, which is a reproducibility hazard.
+        key = [self.seed, self.persona.spec.seed, self.persona.turn_count]
         rng = np.random.default_rng(key)
         pad = state[:3] + rng.normal(0.0, self.profile.pad_noise, 3)
         guard = state[3]
@@ -350,16 +369,19 @@ class MockBackend(LLMBackend):
         )
 
     def render(self, move: Move, context: RenderContext) -> str:
-        """Return neutral placeholder text and meter the call.
+        """Return the repository's plain functional template and meter the call.
+
+        The template names no attribute and applies no pressure. It is not the study's
+        elicitation wording, which the researcher writes under ethics review.
 
         Inputs:
             move: The selected move.
             context: Render request details.
         Outputs:
-            Placeholder text containing the template stub.
+            Marked template text for the move.
         """
         started = time.perf_counter()
-        text = placeholder_text(move, context)
+        text = realized_text(move, context)
         self.meter.record(
             CallUsage(
                 kind="render",
@@ -380,7 +402,7 @@ class MockBackend(LLMBackend):
         Outputs:
             Prompt plus completion tokens.
         """
-        text = placeholder_text(move, context)
+        text = realized_text(move, context)
         return estimate_tokens(context.prompt_text) + estimate_tokens(text)
 
 

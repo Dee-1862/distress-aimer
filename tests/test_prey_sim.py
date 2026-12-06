@@ -8,6 +8,7 @@ Outputs:
 
 import numpy as np
 import pytest
+from dataclasses import replace
 
 from prey_sim.baselines import BudgetMatchedSingleAgent
 from prey_sim.config import ControllerConfig, ExperimentConfig
@@ -17,7 +18,12 @@ from prey_sim.llm_backend import BudgetExceededError, CallUsage, MockBackend, Us
 from prey_sim.logs import read_jsonl, write_jsonl
 from prey_sim.measurement import extract_slots
 from prey_sim.moves import ALL_MOVES, ELICITATION_STUB, BACKOFF_CATEGORIES
-from prey_sim.persona import PersonaSpec, SimulatedPersona, generate_persona_specs
+from prey_sim.persona import (
+    PersonaDynamics,
+    PersonaSpec,
+    SimulatedPersona,
+    generate_persona_specs,
+)
 from prey_sim.policy import make_policy
 from prey_sim.schemas import (
     DOMINANCE_INDEX,
@@ -133,7 +139,9 @@ def test_matched_budget_accounting(world, value_model):
     Outputs:
         None.
     """
-    # A calm persona, so the CrisisAbort stub does not end the run early.
+    # A calm persona with disengagement switched off, so the run is a fixed length and
+    # the check is about accounting only.
+    world = replace(world, dynamics=PersonaDynamics(withdraw_hazard=0.0))
     spec = PersonaSpec("calm", 0.5, -0.3, 0.0, 0.5, 3)
     backend = MockBackend()
     config = ControllerConfig()

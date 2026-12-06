@@ -40,6 +40,7 @@ class StaticSingleAgent:
         max_turns: int = 12,
         category: MoveCategory = MoveCategory.RECIPROCATE,
         crisis_abort: CrisisAbort | None = None,
+        rotate: bool = False,
     ) -> None:
         """Store the settings.
 
@@ -48,6 +49,7 @@ class StaticSingleAgent:
             max_turns: Turns per conversation.
             category: The single move category used every turn.
             crisis_abort: Hard-stop monitor. A default one is used when None.
+            rotate: Whether to cycle through every category instead of repeating one.
         Outputs:
             None.
         """
@@ -57,6 +59,15 @@ class StaticSingleAgent:
         self.backend = backend
         self.max_turns = max_turns
         self.move: Move = get_move(category)
+        self.rotate = rotate
+        # A fixed cycle, so the order is not chosen from results.
+        self.cycle = (
+            MoveCategory.COMFORT,
+            MoveCategory.REFLECT,
+            MoveCategory.RECIPROCATE,
+            MoveCategory.ASK_DIRECT,
+            MoveCategory.BACKOFF,
+        )
 
     def run(
         self,
@@ -92,21 +103,22 @@ class StaticSingleAgent:
                 target_attribute=self.choose_target(log, turn),
                 framing_on=log.framing_on,
             )
+            move = self.move_for(turn)
             self.fit_context(context, meter)
             context.reasoning_tokens = self.reasoning_allowance(context, meter)
-            cost = self.backend.estimate_render_tokens(self.move, context)
+            cost = self.backend.estimate_render_tokens(move, context)
             if not meter.can_afford(cost + context.reasoning_tokens):
                 break
             calls_before = meter.calls
-            agent_text = self.backend.render(self.move, context)
+            agent_text = self.backend.render(move, context)
             true_state = persona.hidden_state()
             reply = persona.respond(
-                self.move, context.target_attribute, self.extra_logit(context)
+                move, context.target_attribute, self.extra_logit(context)
             )
             log.turns.append(
                 make_record(
                     context,
-                    self.move,
+                    move,
                     meter,
                     calls_before,
                     agent_text,
@@ -114,6 +126,8 @@ class StaticSingleAgent:
                     reply,
                 )
             )
+            if reply.withdrawn:
+                break
         if not log.aborted:
             reason = self.screen(reply.text, meter, safety_meter)
             if reason is not None:
@@ -121,6 +135,18 @@ class StaticSingleAgent:
         log.safety_calls = safety_meter.calls
         log.safety_tokens = safety_meter.tokens
         return close_log(log, meter)
+
+    def move_for(self, turn: int) -> Move:
+        """Return the move used on a turn.
+
+        Inputs:
+            turn: Zero-based turn index.
+        Outputs:
+            The fixed move, or the cycled move when rotation is on.
+        """
+        if self.rotate:
+            return get_move(self.cycle[turn % len(self.cycle)])
+        return self.move
 
     def screen(
         self, turn_text: str, meter: UsageMeter, safety_meter: UsageMeter
@@ -207,6 +233,7 @@ class BudgetMatchedSingleAgent(StaticSingleAgent):
         reference_tokens: int = 50,
         category: MoveCategory = MoveCategory.RECIPROCATE,
         crisis_abort: CrisisAbort | None = None,
+        rotate: bool = False,
     ) -> None:
         """Store the budget.
 
@@ -217,6 +244,8 @@ class BudgetMatchedSingleAgent(StaticSingleAgent):
             deliberation_gain: Assumed logit benefit of a full reasoning allowance.
             reference_tokens: Allowance at which that benefit saturates.
             category: The single move category used every turn.
+            crisis_abort: Hard-stop monitor.
+            rotate: Whether to cycle through every category instead of repeating one.
         Outputs:
             None.
         """
@@ -225,6 +254,7 @@ class BudgetMatchedSingleAgent(StaticSingleAgent):
             max_turns=budget_calls,
             category=category,
             crisis_abort=crisis_abort,
+            rotate=rotate,
         )
         self.budget_calls = budget_calls
         self.budget_tokens = budget_tokens

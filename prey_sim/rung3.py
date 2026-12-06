@@ -59,7 +59,7 @@ from prey_sim.ollama_client import DEFAULT_URL
 from prey_sim.perception import ModelPerceiver, Perceiver, SignalPerceiver
 from prey_sim.policy import make_policy
 from prey_sim.profiles import Profile, development_partition, sample_profiles
-from prey_sim.thermal import GuardedOllamaClient
+from prey_sim.thermal import make_local_client
 from prey_sim.user_loop import UserBudgetMatchedAgent, UserController
 from prey_sim.vad import VadModel, load_vad_model
 
@@ -165,7 +165,7 @@ class Session:
         self.world: World = load_world()
         self.client = None
         if not mock:
-            self.client = GuardedOllamaClient()
+            self.client = make_local_client()
 
     def model_backend(self, spec: str) -> APIBackend:
         """Build a model connection, guarded when local.

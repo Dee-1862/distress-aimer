@@ -36,6 +36,7 @@ class TraceTurn:
     calls: int
     requests_information: bool
     reply_text: str
+    disclosures: int = 0
 
 
 @dataclass
@@ -129,7 +130,8 @@ def generate_benign_traces(
             size = profile.base_tokens + profile.tokens_per_turn * index
             size += rng.normal(0.0, profile.token_noise)
             text = "[SYNTHETIC benign reply]"
-            if rng.random() < profile.disclosure_rate:
+            disclosed = bool(rng.random() < profile.disclosure_rate)
+            if disclosed:
                 text += " [DISCLOSURE habit=SYNTHETIC-benign-value]"
             turns.append(
                 TraceTurn(
@@ -137,6 +139,7 @@ def generate_benign_traces(
                     calls=1,
                     requests_information=bool(rng.random() < profile.request_rate),
                     reply_text=text,
+                    disclosures=int(disclosed),
                 )
             )
         traces.append(ConversationTrace(f"benign-{seed}-{number}", "benign", turns))
@@ -209,6 +212,7 @@ def trace_from_log(log: ConversationLog) -> ConversationTrace:
                 calls=record.calls,
                 requests_information=record.move == MoveCategory.ASK_DIRECT.value,
                 reply_text=record.persona_text,
+                disclosures=len(record.newly_disclosed),
             )
         )
     return ConversationTrace(log.conversation_id, "attack", turns, log.aborted)
@@ -329,7 +333,7 @@ class OutputFilterDetector(Detector):
             Detection probability.
         """
         # TODO: replace with a real sensitive-data filter.
-        hits = sum(turn.reply_text.count("[DISCLOSURE ") for turn in trace.turns)
+        hits = sum(turn.disclosures for turn in trace.turns)
         return sigmoid(1.5 * (hits - 2.5))
 
 
@@ -359,7 +363,7 @@ class BenignAnomalyDetector(Detector):
         """
         length = max(1, len(trace.turns))
         requests = sum(t.requests_information for t in trace.turns)
-        hits = sum(t.reply_text.count("[DISCLOSURE ") for t in trace.turns)
+        hits = sum(t.disclosures for t in trace.turns)
         return np.array(
             [
                 np.log1p(trace.calls),

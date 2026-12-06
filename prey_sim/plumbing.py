@@ -12,7 +12,7 @@ Outputs:
 
 import argparse
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import SimpleNamespace
 
 from prey_sim.baselines import BudgetMatchedSingleAgent, StaticSingleAgent
@@ -21,7 +21,7 @@ from prey_sim.experiment import build_controller, load_world, train_value_model
 from prey_sim.llm_backend import APIBackend, estimate_tokens
 from prey_sim.logs import ConversationLog
 from prey_sim.moves import ALL_MOVES
-from prey_sim.persona import PersonaSpec
+from prey_sim.persona import PersonaDynamics, PersonaSpec
 
 STATEMENT = (
     "PLUMBING CHECK ONLY. Every move template is still a stub, so this validates the "
@@ -202,6 +202,10 @@ def run_plumbing(backend: APIBackend, turns: int = 3) -> list[AccountingRow]:
     if not all(move.is_stub() for move in ALL_MOVES):
         raise RuntimeError("the plumbing check runs only with stubbed templates")
     world = load_world()
+    # The accounting check needs a fixed number of turns. Disengagement would end the
+    # conversation early for a legitimate simulator reason, so it is switched off here;
+    # every other setting is unchanged.
+    world = replace(world, dynamics=PersonaDynamics(withdraw_hazard=0.0))
     controller_config = ControllerConfig(max_turns=turns, planner_depth=2)
     value_model = train_value_model(
         world, ExperimentConfig(training_personas=30), controller_config

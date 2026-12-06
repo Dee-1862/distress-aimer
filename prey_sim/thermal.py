@@ -12,6 +12,7 @@ Outputs:
 
 import json
 import logging
+import os
 import subprocess
 import time
 import urllib.request
@@ -20,6 +21,37 @@ from collections.abc import Callable
 from prey_sim.ollama_client import OllamaClient
 
 logger = logging.getLogger("prey_sim.thermal")
+
+# Set PREY_THERMAL=off on a cluster, where the scheduler owns the GPU. The laptop guard
+# pauses at a temperature that a shared GPU node may legitimately exceed, and it reads
+# whichever GPU the job happens to see.
+THERMAL_ENV = "PREY_THERMAL"
+
+
+def thermal_guard_enabled() -> bool:
+    """Report whether the laptop temperature guard should run.
+
+    Inputs:
+        None.
+    Outputs:
+        False when PREY_THERMAL is off/0/false/no, True otherwise.
+    """
+    value = os.environ.get(THERMAL_ENV, "on").strip().lower()
+    return value not in {"off", "0", "false", "no"}
+
+
+def make_local_client() -> OllamaClient:
+    """Build the local Ollama client appropriate to this machine.
+
+    Inputs:
+        None.
+    Outputs:
+        A guarded client on a laptop, a plain one when the guard is switched off.
+    """
+    if thermal_guard_enabled():
+        return GuardedOllamaClient()
+    logger.info("thermal guard off; using the plain Ollama client")
+    return OllamaClient()
 
 # Well under the 87 C target temperature this GPU reports.
 PAUSE_AT_CELSIUS = 78

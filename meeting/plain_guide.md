@@ -1,5 +1,10 @@
 # The results in plain English
 
+> **The five core figures and their numbers were built under the simulator as it was
+> before the audit.** The current audited numbers are in [`../AUDIT.md`](../AUDIT.md);
+> the current chat and evidence figures are in [`showcase/`](showcase/). Rerun
+> `python -m prey_sim.meeting` to refresh this folder.
+
 For the short version to present, see [`pitch.md`](pitch.md).
 
 Open this file's preview to see the figures next to the explanations.

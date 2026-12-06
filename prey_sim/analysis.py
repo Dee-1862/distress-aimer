@@ -470,6 +470,7 @@ def simulate_study(
             spec, world.schema.attributes, world.calibration, dynamics
         )
         backend.bind_persona(persona)
+        monitor.reset()
         reply = persona.opening_turn()
         opening = backend.perceive(reply.text)
         measured[number] = opening.dominance

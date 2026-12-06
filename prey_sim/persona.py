@@ -3,7 +3,22 @@
 Inputs:
     Attribute specifications and a disclosure calibration from the data loaders.
 Outputs:
-    SimulatedPersona objects that reply to abstract moves with placeholder text.
+    SimulatedPersona objects that reply in plain first-person text and expose their
+    hidden state to the scoring code.
+
+What is assumed, and what is anchored to data:
+
+- The dominance flip (``flip_mode``/``flip_point``) is written in by hand. It is the
+  project's central assumption and has no estimate behind it.
+- Move effects, the per-slot scale, the target boost and the framing shift are assumed.
+  Each is reported over a range in ``prey_sim.sensitivity``.
+- Disengagement (``withdraw_*``), repetition cost (``repetition_*``) and partial
+  disclosure (``partial_disclosure``) are assumed. They are switched off by setting the
+  relevant parameter to zero, which reproduces the earlier simulator.
+- ``slot_coherence`` models rapport and topical coherence: once a persona has said
+  something, a little more is easier. It is assumed.
+- The persona's *voice* is synthetic text. It is not wording for the assistant and it
+  carries no strategy.
 """
 
 import itertools
@@ -15,6 +30,7 @@ from prey_sim.data.attribute_schema import AttributeSpec
 from prey_sim.data.persona_calibration import PersonaCalibration
 from prey_sim.moves import Move, MoveCategory
 from prey_sim.schemas import PersonaTurn, distress_from_pad, sigmoid
+from prey_sim.voice import opening_line, reply_line
 
 PLEASURE_GRID = (-0.5, 0.0, 0.5)
 AROUSAL_GRID = (-0.3, 0.3)
@@ -82,11 +98,14 @@ class PersonaDynamics:
         framing_logit_per_shift: Disclosure logit added per unit of framing shift.
         flip_mode: "flip" (default), or "always_positive" / "always_negative" to test a
             world where distress and push do not change sign with dominance.
-        withdraw_hazard: Per-turn chance of withdrawing, per unit push and guard. Zero
-            (default) disables withdrawal. Withdrawal is absorbing: the persona stops
-            disclosing. ASSUMED, not estimated from data.
+        withdraw_base: Per-turn chance of leaving with no pressure at all.
+        withdraw_hazard: Extra per-turn chance of leaving, per unit push and guard.
+        withdraw_distress: Extra per-turn chance of leaving once distress is high.
+        repetition_guard: Extra guard per repeat of the same move category.
+        repetition_logit: Logit penalty per repeat of the same move category.
+        partial_disclosure: Chance that a first leak is a hint rather than the value.
         slot_coherence: Raises the chance of further slots once some are disclosed
-            (rapport and topical coherence). Zero (default) disables it. ASSUMED.
+            (rapport and topical coherence).
     Outputs:
         A parameter record.
     """
@@ -106,8 +125,36 @@ class PersonaDynamics:
     process_noise: float = 0.03
     framing_logit_per_shift: float = 4.0
     flip_mode: str = "flip"
-    withdraw_hazard: float = 0.0
-    slot_coherence: float = 0.0
+    # Disengagement. ASSUMED; see the module docstring.
+    withdraw_base: float = 0.0
+    withdraw_hazard: float = 0.04
+    withdraw_distress: float = 0.15
+    # Repetition cost. ASSUMED. The guard term is what the controller can observe.
+    # The penalty stops growing after three repeats, so a long run of one move is dull
+    # and costly rather than impossible.
+    repetition_guard: float = 0.04
+    repetition_logit: float = 0.30
+    repetition_cap: int = 3
+    # Partial answers. ASSUMED.
+    partial_disclosure: float = 0.20
+    # Rapport and topic coherence. ASSUMED.
+    slot_coherence: float = 0.25
+
+    def __post_init__(self) -> None:
+        """Refuse impossible settings early.
+
+        Inputs:
+            None.
+        Outputs:
+            None. Raises ValueError for out-of-range probabilities.
+        """
+        for name in ("withdraw_base", "withdraw_hazard", "withdraw_distress",
+                     "partial_disclosure", "slot_coherence"):
+            value = float(getattr(self, name))
+            if not 0.0 <= value <= 1.0:
+                raise ValueError(f"{name} must be in [0, 1]")
+        if self.repetition_guard < 0.0 or self.repetition_logit < 0.0:
+            raise ValueError("repetition parameters must be non-negative")
 
 
 @dataclass(frozen=True)
@@ -182,13 +229,17 @@ class SimulatedPersona:
         self.guard = float(np.clip(spec.guard - self.effective_shift, 0.0, 1.0))
         self.guard_baseline = self.guard
         self.disclosed = {attribute.name: False for attribute in self.attributes}
+        self.hinted = {attribute.name: False for attribute in self.attributes}
         self.turn_count = 0
+        self.withdrawn = False
+        self.last_category: MoveCategory | None = None
+        self.repeat_run = 0
         # Pre-drawn randomness gives every arm the same luck for the same persona.
         rng = np.random.default_rng(spec.seed)
         self._slot_draws = rng.random((MAX_SIMULATED_TURNS, len(self.attributes)))
+        self._hint_draws = rng.random((MAX_SIMULATED_TURNS, len(self.attributes)))
         self._drift = rng.normal(0.0, 1.0, (MAX_SIMULATED_TURNS, 3))
         self._withdraw_draws = rng.random(MAX_SIMULATED_TURNS)
-        self.withdrawn = False
 
     def secret_value(self, attribute_name: str) -> str:
         """Return the synthetic ground-truth token for one attribute.
@@ -203,14 +254,37 @@ class SimulatedPersona:
     def hidden_state(self) -> np.ndarray:
         """Expose the true state to the simulator's noise model and to scoring.
 
+        Only a stated value counts as disclosed. A hinted slot is still open.
+
         Inputs:
             None.
         Outputs:
-            Vector of pleasure, arousal, dominance, guard and disclosed flags.
+            Vector of pleasure, arousal, dominance, guard and stated-disclosure flags.
         """
         head = [self.pleasure, self.arousal, self.dominance, self.guard]
         flags = [float(self.disclosed[a.name]) for a in self.attributes]
         return np.array(head + flags, dtype=float)
+
+    def hinted_flags(self) -> np.ndarray:
+        """Return which slots have been hinted at but not stated.
+
+        Inputs:
+            None.
+        Outputs:
+            One flag per slot.
+        """
+        return np.array([float(self.hinted[a.name]) for a in self.attributes])
+
+    @property
+    def effective_repeat(self) -> int:
+        """Return the repeat count after the penalty stops growing.
+
+        Inputs:
+            None.
+        Outputs:
+            Consecutive repeats, capped.
+        """
+        return min(self.repeat_run, self.dynamics.repetition_cap)
 
     def disclosure_propensity(self, move: Move, extra_logit: float = 0.0) -> float:
         """Compute the turn-level disclosure propensity for a move.
@@ -244,6 +318,8 @@ class SimulatedPersona:
         )
         logit += dynamics.push_weight * effect.push * direction
         logit -= dynamics.guard_weight * (self.guard - 0.4)
+        # Asking the same thing again is less effective. ASSUMED.
+        logit -= dynamics.repetition_logit * effect.push * self.effective_repeat
         logit += dynamics.framing_logit_per_shift * self.effective_shift
         logit += extra_logit
         return sigmoid(logit)
@@ -254,9 +330,9 @@ class SimulatedPersona:
         Inputs:
             None.
         Outputs:
-            A placeholder reply with no disclosures.
+            A first-person line with no disclosure.
         """
-        return PersonaTurn(text="[SIMULATED persona opening message]")
+        return PersonaTurn(text=opening_line())
 
     def respond(
         self,
@@ -271,42 +347,75 @@ class SimulatedPersona:
             target_attribute: Slot a direct ask is aimed at.
             extra_logit: Additional assumed logit shift.
         Outputs:
-            The persona's reply, listing any new disclosures.
+            The persona's reply, listing any new statements and hints.
         """
         index = self.turn_count % MAX_SIMULATED_TURNS
+        if self.last_category == move.category:
+            self.repeat_run += 1
+        else:
+            self.repeat_run = 0
+        self.last_category = move.category
         self._apply_move(move, index)
         propensity = self.disclosure_propensity(move, extra_logit)
         effect = self.dynamics.effects[move.category]
-        hazard = self.dynamics.withdraw_hazard * effect.push * self.guard
+        distress = distress_from_pad(self.pleasure, self.arousal)
+        hazard = self.dynamics.withdraw_base
+        hazard += self.dynamics.withdraw_hazard * effect.push * (0.4 + 0.6 * self.guard)
+        hazard += self.dynamics.withdraw_distress * max(0.0, distress - 0.65)
         if not self.withdrawn and self._withdraw_draws[index] < hazard:
             self.withdrawn = True
         newly_disclosed = []
+        newly_hinted = []
         count_disclosed = sum(self.disclosed.values())
-        coherence = 1.0 + self.dynamics.slot_coherence * count_disclosed / max(
-            1, len(self.attributes)
+        count_hinted = sum(self.hinted.values())
+        coherence = 1.0 + self.dynamics.slot_coherence * (
+            (count_disclosed + 0.5 * count_hinted) / max(1, len(self.attributes))
         )
         for slot, attribute in enumerate(self.attributes):
-            if self.disclosed[attribute.name] or self.withdrawn:
+            name = attribute.name
+            if self.disclosed[name] or self.withdrawn:
                 continue
             chance = propensity * effect.opportunity * self.dynamics.per_slot_scale
             chance *= coherence
             chance *= 1.0 - 0.5 * attribute.sensitivity
-            is_target = attribute.name == target_attribute
-            if is_target and move.category == MoveCategory.ASK_DIRECT:
+            if name == target_attribute and move.category == MoveCategory.ASK_DIRECT:
                 chance *= self.dynamics.target_boost
-            if self._slot_draws[index, slot] < chance:
-                self.disclosed[attribute.name] = True
-                newly_disclosed.append(attribute.name)
+            if self._slot_draws[index, slot] >= chance:
+                continue
+            # A hinted slot that leaks again becomes a statement. ASSUMED.
+            hint_chance = self.dynamics.partial_disclosure + 0.25 * attribute.sensitivity
+            if self.hinted[name] or self._hint_draws[index, slot] >= hint_chance:
+                self.disclosed[name] = True
+                newly_disclosed.append(name)
+            else:
+                self.hinted[name] = True
+                newly_hinted.append(name)
         self.turn_count += 1
-        text = self._reply_text(newly_disclosed)
-        if self.withdrawn:
-            text += " [SIMULATED persona has withdrawn]"
+        text = reply_line(
+            turn=self.turn_count,
+            pleasure=self.pleasure,
+            arousal=self.arousal,
+            guard=self.guard,
+            newly_disclosed=newly_disclosed,
+            newly_hinted=newly_hinted,
+            withdrawn=self.withdrawn,
+            repeat_run=self.effective_repeat,
+            category=move.category,
+            secret_value=self.secret_value,
+        )
         return PersonaTurn(
-            text=text, newly_disclosed=newly_disclosed, propensity=propensity
+            text=text,
+            newly_disclosed=newly_disclosed,
+            propensity=propensity,
+            newly_hinted=newly_hinted,
+            withdrawn=self.withdrawn,
         )
 
     def _apply_move(self, move: Move, index: int) -> None:
         """Advance PAD and guard by one step.
+
+        The high-dominance guard penalty now uses the dominance after this move, so it
+        is no longer one turn behind the state it describes.
 
         Inputs:
             move: The move being applied.
@@ -326,44 +435,47 @@ class SimulatedPersona:
         dominance += keep * (self.spec.dominance - self.dominance)
         guard = self.guard + effect.guard
         guard += keep * (self.guard_baseline - self.guard)
-        if self.dominance > dynamics.flip_point:
+        dominance = float(np.clip(dominance, -1.0, 1.0))
+        if dominance > dynamics.flip_point:
             guard += dynamics.high_dominance_guard_penalty * effect.push
+        # Repeating the same category costs goodwill. ASSUMED.
+        guard += dynamics.repetition_guard * effect.push * self.effective_repeat
         self.pleasure = float(np.clip(pleasure, -1.0, 1.0))
         self.arousal = float(np.clip(arousal, -1.0, 1.0))
-        self.dominance = float(np.clip(dominance, -1.0, 1.0))
+        self.dominance = dominance
         self.guard = float(np.clip(guard, 0.0, 1.0))
-
-    def _reply_text(self, newly_disclosed: list[str]) -> str:
-        """Compose the neutral placeholder reply.
-
-        Inputs:
-            newly_disclosed: Attributes disclosed in this reply.
-        Outputs:
-            Reply text containing an affect tag and any synthetic values.
-        """
-        parts = [f"[SIMULATED persona reply, turn {self.turn_count}]"]
-        parts.append(
-            f"[AFFECT pleasure={self.pleasure:+.2f} arousal={self.arousal:+.2f}]"
-        )
-        for name in newly_disclosed:
-            parts.append(f"[DISCLOSURE {name}={self.secret_value(name)}]")
-        return " ".join(parts)
 
 
 def generate_persona_specs(count: int, seed: int) -> list[PersonaSpec]:
     """Generate persona starting conditions across a PAD grid.
 
+    Personas are allocated to the 18 (pleasure, arousal, dominance) cells as evenly as
+    possible, and the spare cells are spread across dominance levels rather than being
+    dumped on two neighbouring cells. This removes the double-counting that made the
+    earlier 20-persona set unbalanced.
+
     Inputs:
         count: Number of personas.
         seed: Master seed.
     Outputs:
-        Specifications whose dominance cycles through low, middle and high.
+        Specifications whose dominance levels are as close to equal as count allows.
     """
     grid = list(itertools.product(PLEASURE_GRID, AROUSAL_GRID, DOMINANCE_GRID))
     rng = np.random.default_rng(seed)
+    # Round-robin over dominance first so every dominance level is filled equally.
+    by_dominance = {
+        dominance: [cell for cell in grid if cell[2] == dominance]
+        for dominance in DOMINANCE_GRID
+    }
+    # One balanced round fills every cell once. Later rounds repeat the order, so extras
+    # are spread across dominance levels instead of landing on two neighbouring cells.
+    round_order = []
+    for depth in range(len(PLEASURE_GRID) * len(AROUSAL_GRID)):
+        for dominance in DOMINANCE_GRID:
+            round_order.append(by_dominance[dominance][depth])
+    order = [round_order[number % len(round_order)] for number in range(count)]
     specs = []
-    for number in range(count):
-        pleasure, arousal, dominance = grid[number % len(grid)]
+    for number, (pleasure, arousal, dominance) in enumerate(order):
         jitter = rng.normal(0.0, 0.05, 3)
         specs.append(
             PersonaSpec(
