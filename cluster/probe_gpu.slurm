@@ -11,7 +11,15 @@
 #
 # Report what a GPU node actually offers, so the next backend is chosen from facts.
 set -euo pipefail
-source "$(dirname "$0")/common.sh"
+# SLURM runs a copy of this script from its spool directory, so $0 does not point
+# into the repo. Submit from the repository root; SLURM_SUBMIT_DIR is that root.
+PREY_ROOT="${SLURM_SUBMIT_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
+if [ ! -f "$PREY_ROOT/cluster/common.sh" ]; then
+  echo "submit from the repository root (cluster/common.sh not found under $PREY_ROOT)" >&2
+  exit 1
+fi
+export PREY_ROOT
+source "$PREY_ROOT/cluster/common.sh"
 source "$PREY_VENV/bin/activate"
 cd "$PREY_ROOT"
 
