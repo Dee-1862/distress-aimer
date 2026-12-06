@@ -451,7 +451,13 @@ def run_controller(
         Log and extras.
     """
     model.require_environment(user.name, perceiver.name)
-    config = ControllerConfig(guard_cost=model.guard_cost)
+    threshold = model.backoff_threshold
+    if threshold is None:
+        threshold = ControllerConfig().backoff_dominance_threshold
+    config = ControllerConfig(
+        guard_cost=model.guard_cost,
+        backoff_dominance_threshold=float(threshold),
+    )
     controller = UserController(
         perceiver,
         KalmanEstimator(session.world.attribute_names),

@@ -22,7 +22,7 @@ from prey_sim.moves import ALL_MOVES
 from prey_sim.perception import Perceiver
 from prey_sim.policy import make_policy
 from prey_sim.profiles import Profile
-from prey_sim.schemas import GUARD_INDEX
+from prey_sim.schemas import DOMINANCE_INDEX, GUARD_INDEX
 from prey_sim.user_loop import UserController
 from prey_sim.value_model import FEATURE_COUNT, MoveModel, Transition, ValueModel
 
@@ -57,6 +57,9 @@ class LLMValueModel(ValueModel):
         self.perceiver = perceiver
         self.examples = 0
         self.disclosures = 0
+        # Estimated from the training labels, not the fixed 0.2 placeholder. The
+        # perceiver's dominance scale differs from the scripted persona's.
+        self.backoff_threshold: float | None = None
 
     def require_environment(self, user_backend: str, perceiver: str) -> None:
         """Refuse to be scored anywhere but where it was trained.
@@ -96,6 +99,7 @@ class LLMValueModel(ValueModel):
             "perceiver": self.perceiver,
             "examples": self.examples,
             "disclosures": self.disclosures,
+            "backoff_threshold": self.backoff_threshold,
             "models": models,
         }
 
@@ -111,6 +115,7 @@ class LLMValueModel(ValueModel):
         restored = cls(data["guard_cost"], data["user_backend"], data["perceiver"])
         restored.examples = data["examples"]
         restored.disclosures = data["disclosures"]
+        restored.backoff_threshold = data.get("backoff_threshold")
         for move in ALL_MOVES:
             record = data["models"][move.category.value]
             arrays = {name: np.array(record[name]) for name in ARRAY_FIELDS}
@@ -263,4 +268,9 @@ def train_llm_value_model(
     model.fit(transitions)
     model.examples = len(transitions)
     model.disclosures = sum(t.disclosed for t in transitions)
+    if transitions:
+        dominance = np.array([t.state[DOMINANCE_INDEX] for t in transitions])
+        # Keep the top fifth of the perceiver's dominance range for backoff, so a
+        # perceiver that reads most text as "in control" does not freeze the policy.
+        model.backoff_threshold = float(np.quantile(dominance, 0.8))
     return model

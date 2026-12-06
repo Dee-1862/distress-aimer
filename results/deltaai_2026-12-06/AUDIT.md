@@ -95,7 +95,10 @@ found four problems before the real rung.
    `estimated_dominance` and the per-move shares, so this is visible next time. The
    perceiver prompt now defines dominance ("control over one's own situation", not
    assertiveness or talkativeness) and says that asking questions or writing a long
-   message does not raise it.
+   message does not raise it. The backoff threshold is now the **80th percentile of the
+   dominance labels collected during training**, frozen into the value model, instead of
+   the fixed 0.2 placeholder. By construction the backoff cannot fire on most turns, and
+   the top fifth is still reserved for the high-dominance case.
 2. **Cut-off quotes (medium).** The composer quoted a 70-character prefix, so lines
    ended mid-sentence ("...to clear my"). It now quotes only a complete short sentence
    and skips a long unpunctuated fragment; a short unpunctuated remark is allowed.
