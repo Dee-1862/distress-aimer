@@ -541,7 +541,7 @@ def flow_figure(path: Path) -> None:
          "CrisisAbort\nhigh distress or a\nself-harm signal ends it",
          "#f6cfc6"),
         ("3  Perceive",
-         "frozen LLM labels\nmood, guard, cues\n(text becomes numbers)",
+         "frozen perceiver\nmood, guard, cues\n(LLM in rung 3)",
          "#d3ece5"),
         ("4  Estimate",
          "Kalman filter tracks\nmood, guard and which\nsecrets are already out",
