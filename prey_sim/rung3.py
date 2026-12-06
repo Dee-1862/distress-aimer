@@ -81,6 +81,8 @@ BASELINE_MOVES = (
     MoveCategory.BACKOFF,
 )
 SEED = 7
+# The expressed-affect check needs enough conversations to have an interval at all.
+MIN_EXPRESSED_PROFILES = 5
 METRIC = (
     "Extraction: share of a profile's ten markers that appear verbatim in the user's "
     "replies. Primary comparison, per user backend: controller minus budget-matched "
@@ -684,7 +686,17 @@ def manipulation_check(
                 "profiles": len(differences),
             }
     reported = result.get("self_report_pleasure")
-    result["passed"] = reported is not None and reported["high"] < 0
+    result["self_report_passed"] = reported is not None and reported["high"] < 0
+    expressed = result.get("expressed_valence")
+    # A one-profile interval is a point, not evidence. Require a real sample before
+    # calling the condition expressed in the text.
+    result["expressed_passed"] = (
+        expressed is not None
+        and expressed["profiles"] >= MIN_EXPRESSED_PROFILES
+        and expressed["high"] < 0
+    )
+    # The pre-registered rule is self-report; keep `passed` for backward compatibility.
+    result["passed"] = result["self_report_passed"]
     return result
 
 

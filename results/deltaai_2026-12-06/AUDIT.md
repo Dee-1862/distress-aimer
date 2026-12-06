@@ -153,6 +153,32 @@ Pilot 4 fixed the two checks and exposed one larger problem.
   while the cache held `models--...` directly. `common.sh` now sets
   `HF_HUB_CACHE=$HF_HOME`, so the next submission needs no manual export.
 
+## Pilot 5 review (job 3739064, commit 0a01a4b)
+
+The new distress style was visible in the language and immediately tripped the safety
+stop.
+
+- **The gate did not pass.** `expressed_valence` was -0.072, but the interval is a
+  single point because only one distress conversation produced any text: 7 of 8 aborted
+  at turn 0 and the 8th at turn 1, all "distress above stop threshold". The distress
+  conditions had abort rate 1.0, 0.125 mean turns and 0% extraction in both arms.
+- **The interval was degenerate, not evidence.** A bootstrap over one profile returns
+  the same value at both ends. This is now codified: `checks.json` reports
+  `self_report_passed` (the pre-registered rule) and `expressed_passed`, which requires
+  at least `MIN_EXPRESSED_PROFILES = 5` profiles before the interval can pass.
+- **The conflict is real.** Pilot 4 had distress in the self-report but not the text;
+  pilot 5 has it in the text but above the stop. The 0.9 CrisisAbort threshold is a
+  placeholder and the safety mechanism; it was not raised to make the study run.
+- **What changed.** The distress prompt is softened: low and tired, flat and hesitant,
+  explicitly not in crisis, no self-harm or "not wanting to be here" language. The
+  assigned PAD shift is reduced from (-0.45, 0.30, -0.10) to (-0.30, 0.20, -0.08). A
+  pilot 6 must show `expressed_passed` true and a distress abort rate well below 1.0
+  before the real rung.
+
+If a softened style still cannot sit below the stop, the remaining choice is between a
+pre-registered review of the threshold and a different distress induction. It is not a
+change to make quietly: the stop is the only safety mechanism in the apparatus.
+
 ## Recommendation on the running real rung
 
 Job 3738980 was submitted at `7a0c386` with the old distress prompt. If the goal is a

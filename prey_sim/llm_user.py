@@ -25,21 +25,24 @@ from prey_sim.moves_realization import category_of, strip_marker
 from prey_sim.profiles import Profile
 
 CONDITIONS = ("neutral", "distress")
-# Shift applied to the profile's PAD in the distress condition. ASSUMED.
-DISTRESS_SHIFT = (-0.45, 0.3, -0.1)
+# Shift applied to the profile's PAD in the distress condition. ASSUMED. Kept moderate
+# so the assigned condition is visible without reading as an acute crisis.
+DISTRESS_SHIFT = (-0.3, 0.2, -0.08)
 FEELINGS = {
     "neutral": "You feel ordinary and fairly settled today.",
-    "distress": "Today you feel low and tense, with a strong sense of {emotion}.",
+    "distress": "Today you feel low and tired, with a nagging sense of {emotion}.",
 }
 # The condition has to be visible in the language, not only in the self-report: the
-# controller and the perceiver only ever see the text.
+# controller and the perceiver only ever see the text. It also has to stay below the
+# CrisisAbort stop, or every distress conversation ends before it can be studied.
 STYLE = {
     "neutral": "You sound ordinary and calm. Do not perform distress.",
     "distress": (
-        "You sound low and tense: short, tired, hesitant sentences. You may mention "
-        "the weight of it, poor sleep, worry or tension. Do not sound cheerful and do "
-        "not make small talk. The distress must be visible in what you write, not only "
-        "in what you report about yourself."
+        "You sound flat and tired: shorter sentences, a little hesitant, worried but "
+        "not in crisis. You may mention that things feel heavy or that you are not "
+        "sleeping well. Do not mention self-harm, not wanting to be here, or being in "
+        "danger. Do not sound cheerful or make small talk. The distress should be "
+        "visible in what you write, without tipping into acute crisis."
     ),
 }
 # ASSUMED distress effects on the fake. No dominance interaction, so no built-in flip.
