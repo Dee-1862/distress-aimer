@@ -80,6 +80,13 @@ python -c "import transformers, vllm; print(transformers.__version__, vllm.__ver
 module avail 2>&1 | grep -iE 'pytorch|cuda|vllm|ollama' | head
 ```
 
+Or submit the same checks as a batch job (faster to queue on `ghx4-interactive`):
+
+```bash
+sbatch -A "$ACCOUNT" -p ghx4-interactive --gres=gpu:1 cluster/probe_gpu.slurm
+cat "cluster/logs/probe-<jobid>.out"
+```
+
 Then pick one:
 
 1. **transformers backend** — add a `HFBackend` that loads a small instruct model on the
