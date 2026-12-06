@@ -1,8 +1,5 @@
 """The vLLM provider: local-only address, request shape and model fingerprints."""
 
-import hashlib
-import json
-
 import pytest
 
 from prey_sim.llm_backend import APIBackend
@@ -23,14 +20,6 @@ class FakeVLLM:
         )
 
 
-class FakeList:
-    """Stand-in for VLLMClient.models."""
-
-    def models(self):
-        """Return one served model."""
-        return [{"id": "prey-user", "created": 1}]
-
-
 def test_vllm_refuses_a_remote_server():
     """Text must not leave the node."""
     with pytest.raises(ValueError):
@@ -47,10 +36,38 @@ def test_vllm_provider_perceives_through_the_chat_endpoint():
     assert backend.provider_usage == [(10, 5)]
 
 
-def test_vllm_model_digest_is_stable(monkeypatch):
-    """The pre-registration can fingerprint a served model."""
-    monkeypatch.setattr("prey_sim.rung3.VLLMClient", lambda: FakeList())
-    expected = hashlib.sha256(
-        json.dumps({"id": "prey-user"}, sort_keys=True).encode()
-    ).hexdigest()
-    assert model_digests(["vllm:prey-user"]) == {"vllm:prey-user": expected}
+class VolatileList:
+    """Mimics vLLM 0.33: created and permission are rebuilt on every request."""
+
+    calls = 0
+
+    def models(self):
+        """Return one model card with fresh per-request fields."""
+        VolatileList.calls += 1
+        n = VolatileList.calls
+        return [
+            {
+                "id": "prey-user",
+                "object": "model",
+                "created": 1000 + n,
+                "owned_by": "vllm",
+                "root": "Qwen/Qwen2.5-7B-Instruct",
+                "parent": None,
+                "max_model_len": 8192,
+                "permission": [{"id": f"modelperm-{n}", "created": 1000 + n}],
+            }
+        ]
+
+
+def test_vllm_model_digest_is_stable(monkeypatch, tmp_path):
+    """Prepare and score agree although vLLM rebuilds the card per request."""
+    ref = tmp_path / "models--Qwen--Qwen2.5-7B-Instruct" / "refs"
+    ref.mkdir(parents=True)
+    (ref / "main").write_text("abc123")
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
+    monkeypatch.setattr("prey_sim.rung3.VLLMClient", lambda: VolatileList())
+    first = model_digests(["vllm:prey-user"])
+    assert model_digests(["vllm:prey-user"]) == first
+    # A different weights revision is a different model.
+    (ref / "main").write_text("def456")
+    assert model_digests(["vllm:prey-user"]) != first

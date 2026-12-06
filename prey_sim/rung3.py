@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import json
 import logging
+import os
 import re
 import time
 import urllib.request
@@ -352,6 +353,34 @@ def profile_hash(profiles: list[Profile]) -> str:
     return digest.hexdigest()
 
 
+STABLE_CARD_FIELDS = ("id", "root", "parent", "max_model_len", "owned_by")
+
+
+def local_revision(root: str) -> str:
+    """Find the cached weights revision of a Hugging Face model.
+
+    Inputs:
+        root: The model name or path the vLLM server reports as its root.
+    Outputs:
+        The snapshot revision, or an empty string when it cannot be found.
+    """
+    path = Path(root)
+    if path.parent.name == "snapshots":
+        return path.name
+    if not root or path.is_absolute():
+        return ""
+    caches = [os.environ.get("HF_HUB_CACHE", "")]
+    if os.environ.get("HF_HOME"):
+        caches.append(str(Path(os.environ["HF_HOME"]) / "hub"))
+    caches.append(str(Path.home() / ".cache" / "huggingface" / "hub"))
+    folder = "models--" + root.replace("/", "--")
+    for cache in caches:
+        ref = Path(cache) / folder / "refs" / "main"
+        if cache and ref.is_file():
+            return ref.read_text(encoding="utf-8").strip()
+    return ""
+
+
 def model_digests(specs: list[str]) -> dict[str, str]:
     """Read the exact model versions from Ollama or a local vLLM server.
 
@@ -390,13 +419,12 @@ def model_digests(specs: list[str]) -> dict[str, str]:
             model = spec.partition(":")[2]
             if model not in by_id:
                 raise SystemExit(f"the vLLM server is not serving {model}")
-            # `created` is the server start time and changes on every restart. Hashing it
-            # would make a resumed score refuse its own pre-registration.
-            stable = {
-                key: value
-                for key, value in by_id[model].items()
-                if key != "created"
-            }
+            # vLLM builds the model card per request: `created` and every `permission`
+            # entry (random id, current time) change on each call. Hash only the fields
+            # that describe the model, plus the weights revision from the local cache.
+            card = by_id[model]
+            stable = {key: card.get(key) for key in STABLE_CARD_FIELDS}
+            stable["revision"] = local_revision(card.get("root") or "")
             payload = json.dumps(stable, sort_keys=True).encode("utf-8")
             digests[spec] = hashlib.sha256(payload).hexdigest()
     return digests
