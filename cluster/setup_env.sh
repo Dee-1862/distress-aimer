@@ -16,7 +16,11 @@ if [ ! -x "$PREY_VENV/bin/python" ]; then
   python3 -m venv "$PREY_VENV"
 fi
 source "$PREY_VENV/bin/activate"
-python -m pip install --upgrade pip
+if [ -d "$PREY_VENV/conda-meta" ]; then
+  echo "conda env detected; leaving its pip alone"
+else
+  python -m pip install --upgrade pip
+fi
 python -m pip install -r requirements.txt
 
 echo "== tests =="
