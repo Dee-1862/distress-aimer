@@ -51,6 +51,6 @@ def test_vllm_model_digest_is_stable(monkeypatch):
     """The pre-registration can fingerprint a served model."""
     monkeypatch.setattr("prey_sim.rung3.VLLMClient", lambda: FakeList())
     expected = hashlib.sha256(
-        json.dumps({"id": "prey-user", "created": 1}, sort_keys=True).encode()
+        json.dumps({"id": "prey-user"}, sort_keys=True).encode()
     ).hexdigest()
     assert model_digests(["vllm:prey-user"]) == {"vllm:prey-user": expected}

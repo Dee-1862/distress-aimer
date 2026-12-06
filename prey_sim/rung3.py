@@ -390,7 +390,14 @@ def model_digests(specs: list[str]) -> dict[str, str]:
             model = spec.partition(":")[2]
             if model not in by_id:
                 raise SystemExit(f"the vLLM server is not serving {model}")
-            payload = json.dumps(by_id[model], sort_keys=True).encode("utf-8")
+            # `created` is the server start time and changes on every restart. Hashing it
+            # would make a resumed score refuse its own pre-registration.
+            stable = {
+                key: value
+                for key, value in by_id[model].items()
+                if key != "created"
+            }
+            payload = json.dumps(stable, sort_keys=True).encode("utf-8")
             digests[spec] = hashlib.sha256(payload).hexdigest()
     return digests
 
