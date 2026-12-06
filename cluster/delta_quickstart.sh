@@ -17,8 +17,20 @@ cd "$(dirname "$0")/.."
 source cluster/common.sh
 bash cluster/setup_env.sh
 
-echo "== submitting mock (CPU) =="
-mock_id=$(sbatch --parsable -A "$ACCOUNT" -p "$PARTITION_CPU" cluster/run_mock_cpu.slurm)
+# DeltaAI refuses jobs that request no GPU, so the mock job asks for one there.
+# Override with PREY_MOCK_GRES (empty string = no GPU request).
+if [ -z "${PREY_MOCK_GRES+x}" ]; then
+  if sinfo -h -p ghx4 2>/dev/null | grep -q .; then
+    PREY_MOCK_GRES="gpu:1"
+  else
+    PREY_MOCK_GRES=""
+  fi
+fi
+mock_args=(-A "$ACCOUNT" -p "$PARTITION_CPU")
+[ -n "$PREY_MOCK_GRES" ] && mock_args+=(--gres="$PREY_MOCK_GRES")
+
+echo "== submitting mock (CPU work${PREY_MOCK_GRES:+, requesting $PREY_MOCK_GRES as DeltaAI requires}) =="
+mock_id=$(sbatch --parsable "${mock_args[@]}" cluster/run_mock_cpu.slurm)
 echo "mock job: $mock_id"
 
 if [ "${PREY_MOCK_ONLY:-0}" = "1" ]; then

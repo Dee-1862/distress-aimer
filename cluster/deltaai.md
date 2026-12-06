@@ -9,7 +9,8 @@ this page has the values that actually exist on DeltaAI.
 
 | Item | Value |
 |---|---|
-| Partitions | `ghx4` (default, 2-day limit), `test` (2 h, two nodes), `ghx4-interactive` |
+| Partitions | `ghx4` (default, 2-day limit), `ghx4-interactive` (2 h), `test` (2 h; not open to the `bjwg`/`bjwh` accounts as of 2026-12-06) |
+| GPU request | Every job must request a GPU (`--gres=gpu:1`), even CPU-only work |
 | Accounts on this user | `bjwh-dtai-gh` (matches `/work/hdd/bjwh/...`), `bjwg-dtai-gh` |
 | Architecture | aarch64 / GH200, CUDA 12.x |
 | Local model server | **no `ollama`**, no `python/3.11` module |
@@ -29,7 +30,7 @@ git pull
 export ACCOUNT=bjwh-dtai-gh
 export PREY_VENV=/work/hdd/bjwh/dbhoomireddy/conda_envs/distress_aimer
 export PREY_RUNS=/work/hdd/bjwh/dbhoomireddy/prey_runs
-export PARTITION_CPU=test          # 2 h; use ghx4 if test is busy
+export PARTITION_CPU=ghx4-interactive   # 2 h; started at once on 2026-12-06, ghx4 queued ~2 days
 export PARTITION_GPU=ghx4
 export PREY_MOCK_ONLY=1
 
@@ -45,7 +46,8 @@ If the setup step is already done, skip it and submit directly:
 ```bash
 source "$PREY_VENV/bin/activate"
 python -m pytest -q
-sbatch -A "$ACCOUNT" -p "$PARTITION_CPU" --time=00:20:00 cluster/run_mock_cpu.slurm
+sbatch -A "$ACCOUNT" -p "$PARTITION_CPU" --gres=gpu:1 --time=00:20:00 cluster/run_mock_cpu.slurm
+# DeltaAI rejects jobs that request no GPU, so even the CPU-only mock asks for one.
 ```
 
 Then:
