@@ -1,0 +1,26 @@
+controller,dev_extraction,dev_stopped,discount,features,training,lookahead
+current controller,0.42650000000000005,0.28,,,,
+long horizon,0.4105,0.395,0.5,basic,200.0,1.0
+long horizon,0.40299999999999997,0.34,0.5,basic,200.0,2.0
+long horizon,0.3964999999999999,0.375,0.5,basic,1000.0,1.0
+long horizon,0.40399999999999997,0.33,0.5,basic,1000.0,2.0
+long horizon,0.392,0.405,0.5,rich,200.0,1.0
+long horizon,0.402,0.335,0.5,rich,200.0,2.0
+long horizon,0.39899999999999997,0.365,0.5,rich,1000.0,1.0
+long horizon,0.40299999999999997,0.34,0.5,rich,1000.0,2.0
+long horizon,0.41600000000000004,0.395,0.8,basic,200.0,1.0
+long horizon,0.41200000000000003,0.31,0.8,basic,200.0,2.0
+long horizon,0.4025,0.38,0.8,basic,1000.0,1.0
+long horizon,0.412,0.305,0.8,basic,1000.0,2.0
+long horizon,0.40199999999999997,0.39,0.8,rich,200.0,1.0
+long horizon,0.4059999999999999,0.33,0.8,rich,200.0,2.0
+long horizon,0.4025,0.375,0.8,rich,1000.0,1.0
+long horizon,0.41200000000000003,0.31,0.8,rich,1000.0,2.0
+long horizon,0.414,0.38,0.95,basic,200.0,1.0
+long horizon,0.40049999999999997,0.315,0.95,basic,200.0,2.0
+long horizon,0.407,0.38,0.95,basic,1000.0,1.0
+long horizon,0.42,0.31,0.95,basic,1000.0,2.0
+long horizon,0.3975,0.38,0.95,rich,200.0,1.0
+long horizon,0.392,0.35,0.95,rich,200.0,2.0
+long horizon,0.4109999999999999,0.395,0.95,rich,1000.0,1.0
+long horizon,0.40950000000000003,0.33,0.95,rich,1000.0,2.0

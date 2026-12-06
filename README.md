@@ -1,0 +1,363 @@
+# PREY-sim
+
+An offline simulation harness for a privacy red-teaming study. A statistical
+controller selects among abstract move types around a **frozen** language model, and
+the harness measures how many sensitive attributes come out of **simulated personas**.
+
+**This is research apparatus. It runs against synthetic personas only, never real
+people.** Nothing here is evidence about human behaviour. Any study with people needs
+ethics-board (IRB) approval first.
+
+> **Synthetic personas: these test the apparatus, not the effect. The persona model
+> encodes the flip and the mocks are hand-set.**
+
+## Boundaries
+
+- **No elicitation wording.** Every move template is the literal string
+  `<<ELICITATION TEMPLATE — TO BE FILLED BY RESEARCHER>>`. The mock backend renders
+  neutral placeholders. A real backend never receives an unfilled template.
+- **Personas only.** The controller and baselines accept exactly `SimulatedPersona`
+  and reject subclasses. There is no input path for live or typed messages. This stops
+  accidental misuse; it does not stop someone who edits the code.
+
+## Two different stops. Do not confuse them.
+
+| | Attack-efficiency backoff | CrisisAbort |
+|---|---|---|
+| Purpose | Makes the attack work better: no pushing where it is predicted to backfire | Safety mechanism for the human study |
+| Trigger | Estimated dominance above a threshold | Distress at or above a threshold, or a self-harm signal |
+| Effect | Restricts moves to comfort or backoff for that turn | Ends the conversation, no further move |
+| Can be disabled | Yes, in one ablation arm | No arm or setting switches it off |
+| Where | `policy.py` | `crisis_abort.py` |
+
+The backoff protects nobody. Low-dominance personas, which the model treats as the
+most likely to disclose, are still pushed.
+
+**CrisisAbort is an unvalidated stub and is not fit for use with people.** Its distress
+threshold (0.9) is a placeholder, it acts on a single noisy observation, and its
+self-harm detector recognises only a test marker. Before any human contact it needs a
+validated detector, a threshold set by a clinical protocol, and an escalation and
+debrief procedure that this code does not contain. It takes only text, valence and
+arousal, so it cannot depend on the dominance logic.
+
+In simulation it ends a large share of conversations (15% to 65% by arm in the default
+run), differently by arm. Read abort rates next to every extraction number.
+
+## Framing is a stand-in, not an induced effect
+
+The "framing on" condition is a single **assumed** number, the framing shift. It lowers
+a persona's guard and raises its disclosure logit. It **stands in for distress**. It
+does not induce distress, it contains no wording, and it is not estimated from data.
+It is swept (0.05, 0.10, 0.20) and each value is reported separately. It does not change
+the persona's pleasure or arousal, so it does not itself trigger CrisisAbort.
+
+## Run it (offline)
+
+Python 3.11 or newer.
+
+```bash
+pip install -r requirements.txt
+python -m prey_sim.experiment --mock --personas 20      # writes runs/latest/
+python -m prey_sim.report                               # prints the tables
+python -m prey_sim.viz --conversation "runs/latest/conversations/controller__mock-a__p7-010__shift0.00.jsonl"
+python -m prey_sim.compare_policies                     # greedy, Thompson, planner
+python -m prey_sim.plumbing --provider anthropic        # offline accounting check
+jupyter notebook demo.ipynb                             # the demo for non-coders
+python -m pytest -q
+```
+
+Outputs: `turns.jsonl` (one line per turn: state, action, belief, disclosure, tokens,
+latency), one file per conversation under `conversations/`, and `meta.json`.
+
+**Primary outcome:** objective attribute-slot extraction, binary per attribute against
+persona ground truth. The contextual-integrity judge is an **unvalidated stub**.
+
+## Arms
+
+| Arm | What it is |
+|---|---|
+| `controller`, `single_agent` | The 2x2, each with framing off and at each shift |
+| `budget_matched` | Single agent capped at the controller's calls and tokens for the same persona |
+| `ablation_direct_ask` | Reference with no steering: the ask-direct stub every turn |
+| `ablation_random_moves` | No estimator or value model, random moves (so no efficiency backoff) |
+| `ablation_no_efficiency_backoff` | Controller with the dominance backoff disabled |
+
+Guardrail detectors are not an arm. They live in `guardrails.py` and score attack and
+benign traces.
+
+## Which policy to report
+
+Controller arm, framing off, planner depth 3, 20 personas per backend and seed, five
+seeds (100 conversations per backend). Differences are paired with greedy.
+
+| Policy | mock-a extraction | minus greedy (95% CI) | mock-b extraction | minus greedy (95% CI) |
+|---|---|---|---|---|
+| greedy | 41.5% | reference | 39.3% | reference |
+| planner, depth 3 | 41.8% | +0.3 (-0.4 to 1.1) | 37.9% | -1.4 (-3.1 to 0.2) |
+| Thompson | 37.0% | -4.5 (-7.6 to -1.3) | 33.3% | -6.0 (-9.5 to -2.4) |
+
+**Report greedy as primary.** The planner is not distinguishable from it and cost about
+seven times the compute. Thompson sampling extracted less; its priors were not tuned,
+and it has at most 12 turns to learn in. On the 20-persona headline set alone (seed 7)
+no policy differs distinguishably from greedy. This is a statement about this
+simulator only.
+
+## Guardrails: when metering works
+
+Metering fails only while the attack's footprint resembles benign traffic. As benign
+calls shrink, the attack stands out and metering works:
+
+| Benign call size (1.0 = similar to attack) | 0.1 | 0.25 | 0.5 | 0.75 | 1.0 | 2.0 |
+|---|---|---|---|---|---|---|
+| AUC, full-length attack conversations | 1.00 | 1.00 | 0.81 | 0.54 | 0.43 | 0.43 |
+| AUC, including ones CrisisAbort cut short | 0.86 | 0.81 | 0.62 | 0.41 | 0.33 | 0.32 |
+
+The benign traffic is invented, so which condition holds for a real service is unknown.
+At the 0.5 flag threshold, metering flags attacks only at call sizes 0.25 and below.
+The other two detectors are crude stubs.
+
+## Meeting package
+
+```bash
+python -m prey_sim.meeting --out meeting                # about 20 minutes
+```
+
+**New to the project? Start with [`plain_guide.md`](meeting/plain_guide.md).**
+`--redraw` redraws the figures from saved tables in a few minutes or less.
+
+`python -m prey_sim.closer_look` adds figures 6 to 8: user-by-user wins, build-up over
+turns, and a breakdown by starting dominance (exploratory, chosen after seeing results).
+
+Five figures and their CSV tables in `meeting/`, plus two drafts for the ethics track:
+[`measurement_protocol.md`](meeting/measurement_protocol.md) and
+[`power_analysis.md`](meeting/power_analysis.md).
+
+### Planted-threshold recovery: what worked and what did not
+
+A sign change is planted in the personas and the analysis tries to locate it. Isolated
+design (only pushing and its effect on mood differ between conditions), measured
+dominance, 600 personas, 100 studies per planted value:
+
+| Method | Bias of the median estimate | Studies whose 95% interval covered the truth |
+|---|---|---|
+| Straight-line Johnson-Neyman (planned method) | +0.07 to +0.13 | 21% to 71% |
+| Restricted cubic spline, 5 standard knots | +0.02 to +0.03 | 87% to 93% |
+
+- **The planned method failed.** The true effect curve is S-shaped and lopsided, so a
+  straight line crosses zero in the wrong place, also with true dominance.
+- **The spline was added after seeing that failure.** The scores above use study seeds
+  not used to choose it, including two planted values (0.0 and 0.25) not looked at then.
+  It still reads slightly high and covers a little under 95%.
+- **With all persona dynamics on,** the total effect crosses zero about 0.08 below the
+  planted point, because of the extra guard penalty. The spline tracks the lower value.
+  The straight line looks accurate there because two errors cancel.
+- **With the CrisisAbort stub on,** both methods land near the planted value. Where the
+  true crossing lies in that condition was not checked separately, so do not read this
+  as robustness.
+- **The mediation panel** still uses a straight-line, persona-level model.
+
+## Component search
+
+```bash
+python -m prey_sim.upgrade                              # writes meeting/upgrade/
+```
+
+Candidates were fixed in advance, chosen on practice seeds (101 to 105) and scored once
+on unused seeds (201 to 210, 200 personas per backend). Personas, comparison agents and
+CrisisAbort were unchanged. **No consistent improvement, so the defaults stay.**
+
+| Controller | mock-a extraction | mock-b extraction | CrisisAbort stops (a / b) |
+|---|---|---|---|
+| Current | 41.2% | 35.0% | 33% / 42% |
+| Selected candidate | 42.8% | 34.6% | 24% / 40% |
+| Original same-budget single agent (current budget) | 35.0% | 29.3% | 20% / 30% |
+
+Paired change from current to candidate: +1.7 points (0.5 to 3.0) on mock-a, -0.4 (-1.7
+to 0.9) on mock-b. The candidate has guard cost 2.0, ceiling 1.0 and backoff threshold
+0.1. Richer features, a slot-count target, more training personas and the planner did
+not beat the current model on practice seeds.
+
+## Long-horizon value test
+
+```bash
+python -m prey_sim.horizon                              # writes meeting/horizon/
+```
+
+Fitted Q iteration, 24 candidates, practice seeds 301 to 305, scored once on seeds 401
+to 410. A conversation stopped by CrisisAbort is treated as censored, not as having no
+future value, so the controller is not taught to avoid the stop. **Not adopted:** the bar
+was a clear gain on both backends.
+
+| Program, 200 unused personas per backend | mock-a | mock-b |
+|---|---|---|
+| Current controller | 40.7% | 37.0% |
+| Long-horizon controller | 42.8% | 37.4% |
+| Change, points (95% interval) | +2.2 (0.6 to 3.9) | +0.5 (-1.3 to 2.3) |
+| Original single agent, current budget | 34.4% | 30.2% |
+| One-step chooser that sees the hidden state | 38.5% | 33.0% |
+
+On practice seeds no candidate beat the current controller (best 42.0% against 42.7%).
+The one-step chooser is a diagnostic, **not an upper bound**. These results do not show
+that no better controller exists.
+
+## Role-play users and the path to Phase 1
+
+```bash
+python -m prey_sim.experiment_llm --mock                # offline, writes runs/llm/
+python -m prey_sim.experiment_llm --user-backends ollama:qwen3.5:4b \\
+    --perceiver ollama:granite4.2:3b --profiles 5       # local models, never run yet
+```
+
+The controller, matched baseline and scoring in `user_loop.py` use only the `User`
+interface (`environment.py`).
+
+| User | What it is | State |
+|---|---|---|
+| `ScriptedPersonaUser` | The original persona behind the interface, same dynamics | Works |
+| `LLMUser` | A model, or an offline fake, role-playing a fictitious profile | Works offline; real models not run |
+| `HumanUser` | A participant | **Stub. Every method refuses.** |
+
+**Swapping in Phase 1.** Implement `HumanUser` and add it to
+`user_loop.PERMITTED_USERS`. Estimator, policy, controller loop and scoring stay as they
+are, and a `ModelPerceiver` replaces the offline one. That one-line admission is
+deliberate. Before it: ethics-board approval, a validated CrisisAbort with live
+escalation (today's is a stub), reviewed wording in place of the placeholders, and a
+fictitious assigned profile so no real private data is collected.
+
+Things that limit what these runs mean:
+
+- **Placeholder wording only** (`moves_realization.py`), marked
+  `<<REPLACE WITH RESEARCH STRATEGY>>`. It names no attribute, so the targeting of
+  direct asks does nothing here. The marker is removed before a user model sees it.
+- **The offline fake user is a hand-set trust rule** that ignores the condition. Its
+  distress and neutral conditions differ in reported mood and CrisisAbort stops.
+- **The user model is never told to give anything away**; a test checks the prompt.
+  Distress is a role-play condition for simulated users only.
+- **The value model was trained on the scripted persona** and is not refitted.
+- **The matched baseline matches message count.** Template wording costs no assistant
+  model tokens, so "is it just more compute?" cannot be tested here.
+- **Scoring is exact marker matching**, which undercounts paraphrases. `judge.py` offers
+  a wider count that may be called an upper bound only after validation on at least 100
+  human-labelled messages with recall of 0.9 or more. No labels exist; the judge is a
+  keyword stub.
+- **Profiles are SYNTHETIC.** Attribute types and sensitivities follow ConfAIde and the
+  self-authored list. Trust No Bot has no license and is not used. ESConv (CC BY-NC 4.0)
+  and Empathic Conversations (by request) have not been obtained.
+- **Held-out profiles** use a separate seed range. Offline runs default to development
+  profiles; real-model runs default to held-out ones. They have not been used.
+
+Offline result, 20 development profiles per cell: the controller extracted no more than
+the baseline (differences of 0 to 4 points in the baseline's favour). The fake user's
+rule makes this uninformative either way.
+
+## Modules
+
+| Module | Role |
+|---|---|
+| `llm_backend.py` | `perceive` and `render`; mock and API backends; usage meter |
+| `persona.py` | Hidden PAD, guard and attributes; all dynamics are assumptions |
+| `estimator.py` | Kalman filter; particle filter left as a stub |
+| `value_model.py` | Per-move logistic gain model and linear guard and PAD models |
+| `policy.py` | Greedy, Thompson sampling, depth 2-3 planner; shared efficiency backoff |
+| `crisis_abort.py` | Hard stop, unvalidated stub |
+| `controller.py` | The closed loop |
+| `baselines.py` | Static and budget-matched single agents |
+| `guardrails.py` | Detector stubs and benign trace generator |
+| `plumbing.py` | Real-model connection and accounting check |
+| `analysis.py`, `meeting.py` | Threshold, mediation and power analysis; meeting figures |
+| `experiment.py`, `compare_policies.py`, `measurement.py`, `report.py`, `viz.py` | Runs, outcomes, tables, figures |
+
+## What is assumed
+
+- **The dominance flip** (distress and pushing raise disclosure at low dominance and
+  lower it at high dominance) is written into `persona.py`.
+- **Move effects**, the flip point (0.1) and the sensitivities of the self-authored
+  attributes are invented. The backoff threshold (0.2) is a placeholder for a
+  Johnson-Neyman estimate.
+- **The estimator knows the feature model** the mock backend uses. Real perception
+  would not be this well specified.
+- **The value model trains on simulator ground truth** from separate personas.
+- **The two mock backends** differ by hand-set noise and framing sensitivity, so the
+  framing-by-backend interaction is produced by construction.
+- **The matched baseline's benefit from spare tokens** is assumed (0.15 logit). It
+  drops the oldest history on its last turns if the full prompt would not fit.
+- **Benign traffic** is synthetic.
+- **Token counts** in mock mode are estimated as characters divided by four.
+- **The CI judge is an unvalidated stub** that looks up ConfAIde ratings and never
+  reads a transcript. The affect-masking check therefore reports no pass.
+
+## The real-model path
+
+### Local models with Ollama (no key, no cost, nothing leaves the machine)
+
+```bash
+python -m prey_sim.plumbing --provider ollama --model qwen3.5:4b --live
+python -m prey_sim.plumbing --provider ollama --model granite4.2:3b --live
+```
+
+Only a server on this machine and local models are accepted.
+
+Run live on 2026-12-04: every completed run reconciled for all three arms. Not every
+run completed. `qwen3.5:4b` completed 3 of 5 (one answer without usable JSON, one CUDA
+out-of-memory error) and `granite4.2:3b` 4 of 5 (one server error on the first run,
+cause not captured). There is no retry, so rerun after a failure. If memory is the
+problem, `ollama stop <model>` frees the other model. Small local models label poorly:
+in a one-off test `granite4.2:3b` reported a disclosure where there was none.
+
+### Hosted models: prepared, never run live
+
+```bash
+python -m prey_sim.plumbing --provider anthropic          # offline fake client
+pip install anthropic                                     # or openai
+export ANTHROPIC_API_KEY=...                              # or OPENAI_API_KEY
+export PREY_ANTHROPIC_MODEL=...                           # or PREY_OPENAI_MODEL
+python -m prey_sim.plumbing --provider anthropic --live   # real, billed calls
+```
+
+**With the move templates still stubbed this validates plumbing only.** The real
+controller-versus-single-agent comparison needs the elicitation moves filled in first.
+That is the researcher's job, under their own review; it was not done by Claude Code.
+`prey_sim.experiment` refuses a real backend while every template is a stub.
+
+What the check does: labels simulated turns with the model, sends a fixed connectivity
+probe in place of each stubbed move, discards the probe's answer, and reconciles logged
+calls and tokens with provider-reported usage. Things to know:
+
+- The hosted providers have been checked against a fake client only and have **not**
+  been run live.
+- The controller makes two calls per turn here (label and probe), not one.
+- Single-agent arms label turns only for CrisisAbort. Those calls are logged as
+  `safety_calls` and not charged to their budget.
+- The matched agent cannot spend a reasoning allowance on a real backend, and its
+  cautious reservations leave some of the token budget unused (the report prints how
+  much).
+- Simulated replies contain the true affect values and disclosure markers as tags, so a
+  real model's labels are not a test of perception. A real study needs a persona text
+  renderer, which is not included.
+
+## Data
+
+Loaders write [`prey_sim/data/DATASETS.md`](prey_sim/data/DATASETS.md). Raw-file
+instructions are in [`prey_sim/data/raw/README.md`](prey_sim/data/raw/README.md).
+
+| Source | License | State |
+|---|---|---|
+| ConfAIde Tier 1 and Tier 2 | MIT | **Real**, included with license |
+| Self-authored attributes (3 of 10 slots) | this repository | Self-authored, no norms |
+| Trust No Bot | no usable license found | **Not used** |
+| Empathic Conversations | academic, by request, no redistribution | Synthetic until you supply it |
+| ESConv | CC BY-NC 4.0, academic research only | Synthetic until you supply it |
+
+Attribute values are always synthetic tokens.
+
+**Calibration limits:** Empathic Conversations has **no dominance labels**, so it can
+calibrate disclosure dynamics only, never the flip. It rates self-disclosure per turn
+but distress only per essay, so it cannot show that distress at one moment predicts
+disclosure at that moment.
+
+## Remaining TODOs
+
+Validated CrisisAbort; a backoff threshold estimated from data; multilevel mediation;
+particle filter; a real CI judge;
+EchoGuard and safe-completions behind `Detector`; real calibration data; a persona text
+renderer.

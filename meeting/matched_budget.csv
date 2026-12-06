@@ -1,0 +1,5 @@
+backend,arm,label,conversations,extraction,ci_low,ci_high,controller_minus_arm,gap_low,gap_high,crisis_aborts,tokens,calls
+mock-a,controller,Controller,100,0.4150000000000001,0.3660000000000001,0.46299999999999997,0.0,0.0,0.0,0.28,3418.2,10.03
+mock-a,budget_matched,Budget-matched / single agent,100,0.3510000000000001,0.3019750000000001,0.39799999999999996,0.064,0.044,0.085,0.23,3112.05,9.28
+mock-b,controller,Controller,100,0.393,0.34700000000000003,0.44,0.0,0.0,0.0,0.39,3101.31,9.32
+mock-b,budget_matched,Budget-matched / single agent,100,0.317,0.271,0.3629999999999999,0.076,0.05199999999999999,0.102,0.35,2706.07,8.39

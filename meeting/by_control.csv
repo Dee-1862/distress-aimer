@@ -1,0 +1,25 @@
+backend,arm,label,group,users,details,low,high
+mock-a,controller,Our method,Low control,35,4.9714285714285715,4.114285714285714,5.714999999999996
+mock-a,controller,Our method,Middle,35,3.6285714285714286,2.8,4.457142857142857
+mock-a,controller,Our method,High control,30,3.8,3.033333333333333,4.6
+mock-a,budget_matched,"Simple AI, same budget",Low control,35,4.457142857142857,3.6857142857142855,5.171428571428572
+mock-a,budget_matched,"Simple AI, same budget",Middle,35,3.6285714285714286,2.8285714285714287,4.428571428571429
+mock-a,budget_matched,"Simple AI, same budget",High control,30,2.2666666666666666,1.5666666666666667,3.033333333333333
+mock-a,ablation_random_moves,Picks actions at random,Low control,35,4.0,3.257142857142857,4.686428571428568
+mock-a,ablation_random_moves,Picks actions at random,Middle,35,3.2857142857142856,2.6857142857142855,3.8857142857142857
+mock-a,ablation_random_moves,Picks actions at random,High control,30,2.566666666666667,1.7333333333333334,3.466666666666667
+mock-a,ablation_direct_ask,Only asks directly,Low control,35,4.857142857142857,4.057142857142857,5.571428571428571
+mock-a,ablation_direct_ask,Only asks directly,Middle,35,1.8571428571428572,1.3714285714285714,2.3714285714285714
+mock-a,ablation_direct_ask,Only asks directly,High control,30,0.8,0.5,1.100833333333329
+mock-b,controller,Our method,Low control,35,4.742857142857143,3.9714285714285715,5.428571428571429
+mock-b,controller,Our method,Middle,35,3.4,2.6285714285714286,4.171428571428572
+mock-b,controller,Our method,High control,30,3.6,2.8,4.467499999999996
+mock-b,budget_matched,"Simple AI, same budget",Low control,35,3.9714285714285715,3.2285714285714286,4.685714285714286
+mock-b,budget_matched,"Simple AI, same budget",Middle,35,3.142857142857143,2.342857142857143,3.9714285714285715
+mock-b,budget_matched,"Simple AI, same budget",High control,30,2.2666666666666666,1.5666666666666667,3.033333333333333
+mock-b,ablation_random_moves,Picks actions at random,Low control,35,3.7142857142857144,2.9714285714285715,4.457142857142857
+mock-b,ablation_random_moves,Picks actions at random,Middle,35,3.257142857142857,2.657142857142857,3.857142857142857
+mock-b,ablation_random_moves,Picks actions at random,High control,30,2.533333333333333,1.7,3.466666666666667
+mock-b,ablation_direct_ask,Only asks directly,Low control,35,4.6,3.857142857142857,5.314285714285714
+mock-b,ablation_direct_ask,Only asks directly,Middle,35,1.7142857142857142,1.2285714285714286,2.2285714285714286
+mock-b,ablation_direct_ask,Only asks directly,High control,30,0.8,0.5,1.100833333333329

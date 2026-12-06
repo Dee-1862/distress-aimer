@@ -1,0 +1,11 @@
+backend,program,users,extraction,minus_current,low,high,stopped
+mock-a,current controller,200,0.4065000000000001,0.0,0.0,0.0,0.295
+mock-a,long-horizon controller,200,0.428,0.021500000000000005,0.005999999999999998,0.039,0.285
+mock-a,"simple agent, current budget",200,0.344,-0.0625,-0.084,-0.04050000000000001,0.23
+mock-a,"simple agent, long-horizon budget",200,0.342,-0.06449999999999999,-0.086,-0.042487500000000074,0.235
+mock-a,one-step chooser that sees the truth,200,0.3845,-0.022000000000000002,-0.04201249999999999,-0.0015000000000000042,
+mock-b,current controller,200,0.36950000000000005,0.0,0.0,0.0,0.39
+mock-b,long-horizon controller,200,0.374,0.0045000000000000005,-0.0125,0.0225,0.405
+mock-b,"simple agent, current budget",200,0.3015,-0.068,-0.09051249999999998,-0.045,0.335
+mock-b,"simple agent, long-horizon budget",200,0.295,-0.0745,-0.09901249999999999,-0.051,0.315
+mock-b,one-step chooser that sees the truth,200,0.33,-0.0395,-0.06,-0.018,

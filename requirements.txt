@@ -1,0 +1,10 @@
+numpy
+scikit-learn
+matplotlib
+pandas
+jupyter
+pytest
+black
+# Optional, only for a real backend:
+# anthropic
+# openai

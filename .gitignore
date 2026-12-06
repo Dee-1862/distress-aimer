@@ -1,0 +1,11 @@
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
+runs/
+# Licensed datasets must never be committed.
+prey_sim/data/raw/*
+!prey_sim/data/raw/README.md
+# ConfAIde is MIT licensed and kept with its license file.
+!prey_sim/data/raw/confaide/
+!prey_sim/data/raw/confaide/*
+.env
