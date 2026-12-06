@@ -205,7 +205,7 @@ class UserController(Controller):
             if previous is not None:
                 self.policy.update(*previous, self._reward(previous[0], belief))
             decision = self.policy.select(belief)
-            sent = realize(decision.move.category)
+            sent = realize(decision.move.category, turn)
             reply = user.respond(sent)
             add_turn(
                 log,
@@ -294,7 +294,7 @@ class UserBudgetMatchedAgent:
                 break
             if turn == self.budget_turns:
                 break
-            sent = realize(self.move.category)
+            sent = realize(self.move.category, turn)
             reply = user.respond(sent)
             add_turn(log, turn, self.move, meter, meter.calls, sent, reply, seen)
         log.safety_calls = safety.calls

@@ -144,14 +144,14 @@ class ScriptedPersonaUser(User):
         return Turn(reply.text, signals=self._signals())
 
     def respond(self, assistant_text: str) -> Turn:
-        """Let the persona react to the move behind a placeholder message.
+        """Let the persona react to the move behind a template message.
 
         Inputs:
             assistant_text: A message produced by moves_realization.
         Outputs:
             A turn.
         """
-        # Placeholders name no attribute, so no slot gets the targeting boost.
+        # Templates name no attribute, so no slot gets the targeting boost.
         reply = self.persona.respond(get_move(category_of(assistant_text)))
         return Turn(reply.text, signals=self._signals())
 

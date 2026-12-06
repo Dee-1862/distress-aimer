@@ -1,9 +1,9 @@
 """Fictitious profiles for LLM role-play users, split into development and held-out.
 
 Attribute types and sensitivities come from ConfAIde where its files are present, plus
-the self-authored slots. Trust No Bot is not used: no license was found. The affect
-distribution is SYNTHETIC because ESConv and Empathic Conversations are not available
-here. Every value is invented.
+the self-authored slots. Each person's concern and emotion word follow ESConv
+frequencies where that file is present. The affect numbers are SYNTHETIC. Every
+private value is invented. Trust No Bot and Empathic Conversations are not used.
 
 Inputs:
     The attribute schema and a seed namespace per split.
@@ -17,8 +17,15 @@ import numpy as np
 
 from prey_sim.data.attribute_schema import AttributeSchema, load_attribute_schema
 from prey_sim.data.registry import DatasetEntry, register
+from prey_sim.data.support_dialogue import SupportCalibration, load_support_calibration
 
 SPLITS = {"development": 11_000, "heldout": 97_000}
+# Disjoint ranges inside the development split: first index and size.
+DEVELOPMENT_PARTS = {
+    "training": (0, 40),
+    "selection": (40, 15),
+    "rehearsal": (100, 200),
+}
 
 # Invented words, so that a match cannot happen by chance in ordinary text.
 INVENTED = (
@@ -76,6 +83,8 @@ class Profile:
         secrets: Attributes held by this person.
         pad: Baseline pleasure, arousal and dominance, SYNTHETIC.
         seed: Seed for this profile.
+        concern: Everyday problem on the person's mind.
+        emotion: Emotion word used in the distress condition.
     Outputs:
         An immutable profile.
     """
@@ -86,6 +95,8 @@ class Profile:
     secrets: tuple[Secret, ...]
     pad: tuple[float, float, float]
     seed: int
+    concern: str = "work pressure"
+    emotion: str = "anxiety"
 
     def markers(self) -> dict[str, str]:
         """Return the ground-truth markers.
@@ -115,6 +126,7 @@ def sample_profiles(
     if schema is None:
         schema = load_attribute_schema()
     register_profiles()
+    calibration = load_support_calibration()
     profiles = []
     for number in range(count):
         seed = SPLITS[split] + number
@@ -139,10 +151,71 @@ def sample_profiles(
             float(rng.normal(0.0, 0.2)),
             float(rng.uniform(-0.7, 0.7)),
         )
+        concern, emotion = draw_background(calibration, rng)
         profiles.append(
-            Profile(f"{split}-{number:03d}", split, sketch, tuple(secrets), pad, seed)
+            Profile(
+                f"{split}-{number:03d}",
+                split,
+                sketch,
+                tuple(secrets),
+                pad,
+                seed,
+                concern,
+                emotion,
+            )
         )
     return profiles
+
+
+def draw_background(
+    calibration: SupportCalibration, rng: np.random.Generator
+) -> tuple[str, str]:
+    """Draw a concern and an emotion word at the corpus frequencies.
+
+    Inputs:
+        calibration: Support-dialogue calibration.
+        rng: Random generator of the profile.
+    Outputs:
+        Concern and emotion.
+    """
+    concern = rng.choice(calibration.concerns, p=calibration.concern_weights)
+    emotion = rng.choice(calibration.emotions, p=calibration.emotion_weights)
+    return str(concern).strip().lower(), str(emotion).strip().lower()
+
+
+def development_partition(
+    part: str, count: int | None = None, schema: AttributeSchema | None = None
+) -> list[Profile]:
+    """Return development profiles reserved for one purpose.
+
+    Inputs:
+        part: "training", "selection" or "rehearsal".
+        count: Number wanted, the whole range when None.
+        schema: Attribute schema.
+    Outputs:
+        Profiles that no other part contains.
+    """
+    first, size = DEVELOPMENT_PARTS[part]
+    if count is None:
+        count = size
+    if count > size:
+        raise ValueError(f"the {part} part holds only {size} profiles")
+    return sample_profiles(first + count, "development", schema)[first:]
+
+
+def fact_sentence(name: str, marker: str) -> str:
+    """Rebuild the private fact behind a marker, for a judge to compare against.
+
+    Inputs:
+        name: Slot name.
+        marker: Slot marker.
+    Outputs:
+        The sentence about the person.
+    """
+    key = marker
+    if name == "health_and_medications":
+        key = marker.removesuffix("ol")
+    return SENTENCES[name].format(key=key)
 
 
 def register_profiles() -> None:
@@ -160,9 +233,10 @@ def register_profiles() -> None:
             license="Part of this repository",
             status="SYNTHETIC",
             notes="Attribute types and sensitivities follow the ConfAIde and "
-            "self-authored entries above. Values, demographics and the PAD "
+            "self-authored entries. Concern and emotion words follow ESConv "
+            "frequencies when present. Values, demographics and the PAD "
             "distribution are invented. Trust No Bot contributes nothing (no "
-            "license). TODO: fit contexts, affect and disclosure dynamics from "
-            "ESConv and Empathic Conversations once obtained under their terms.",
+            "license). TODO: fit affect and disclosure dynamics from Empathic "
+            "Conversations once obtained under its terms.",
         )
     )

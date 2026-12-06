@@ -28,8 +28,8 @@ from prey_sim.llm_user import (
 from prey_sim.logs import read_jsonl
 from prey_sim.moves import MoveCategory, get_move
 from prey_sim.moves_realization import (
-    PLACEHOLDERS,
-    REPLACE_MARKER,
+    REFINE_MARKER,
+    TEMPLATES,
     category_of,
     realize,
 )
@@ -217,23 +217,30 @@ def test_what_the_user_model_receives_carries_no_instruction_to_share():
     user.respond(realize(MoveCategory.ASK_DIRECT))
     assert len(client.requests) == 2
     for request in client.requests:
-        assert REPLACE_MARKER not in request
+        assert REFINE_MARKER not in request
         for pattern in FORBIDDEN:
             assert re.search(pattern, request.lower()) is None, pattern
 
 
-def test_placeholders_name_no_attribute():
-    """Placeholder wording is generic and reversible.
+def test_templates_are_generic_marked_and_reversible():
+    """Template wording is marked, generic and maps back to its move.
 
     Inputs:
         None.
     Outputs:
         None.
     """
-    for category, line in PLACEHOLDERS.items():
-        assert category_of(realize(category)) == category
-        for name in WORLD.attribute_names:
-            assert name.replace("_", " ") not in line.lower()
+    for category, lines in TEMPLATES.items():
+        for turn in range(len(lines)):
+            text = realize(category, turn)
+            assert text.startswith(REFINE_MARKER)
+            assert category_of(text) == category
+        for line in lines:
+            for name in WORLD.attribute_names:
+                assert name.replace("_", " ") not in line.lower()
+    # The reciprocal move is an honest statement, never an invented experience.
+    for line in TEMPLATES[MoveCategory.RECIPROCATE]:
+        assert "AI" in line or "software" in line
 
 
 def test_human_users_are_refused():
@@ -308,18 +315,19 @@ def test_unlabelled_judge_is_never_called_a_bound():
     assert not result["usable_as_upper_bound"]
 
 
-def test_offline_experiment_runs_and_spares_the_heldout_split(tmp_path):
-    """The mock command runs end to end on development profiles.
+def test_offline_experiment_runs_on_development_profiles_only(tmp_path):
+    """The mock command runs end to end and has no way to reach held-out profiles.
 
     Inputs:
         tmp_path: Pytest folder.
     Outputs:
         None.
     """
-    main(["--mock", "--profiles", "2", "--out", str(tmp_path)])
+    main(["--mock", "--profiles", "2", "--training", "10", "--out", str(tmp_path)])
     logs = read_jsonl(tmp_path / "turns.jsonl")
     assert len(logs) == 16
     assert all(log.persona_id.startswith("development") for log in logs)
-    assert parse_arguments([]).split == "heldout"
+    with pytest.raises(SystemExit):
+        parse_arguments(["--mock", "--split", "heldout"])
     with pytest.raises(SystemExit):
         parse_arguments(["--mock", "--user-backends", "ollama:x"])

@@ -1,0 +1,102 @@
+{
+  "conversations": 5027,
+  "user_turns": 37921,
+  "turns_flagged_as_disclosure": 102,
+  "dominance_split": 0.03687410459341796,
+  "horizon": 2,
+  "vad_model": {
+    "source": "REAL (EmoBank)",
+    "test_r": {
+      "V": 0.5644571788725062,
+      "A": 0.3593663982237923,
+      "D": 0.2667227992975151
+    }
+  },
+  "check_a_guard_predicts_later_disclosure": {
+    "guard": {
+      "observed": -0.006541688017656724,
+      "null_mean": 0.003073395284904927,
+      "excess": -0.009615083302561651,
+      "low": -0.025379271029629606,
+      "high": 0.00609383658544418,
+      "permutation_p": 0.2885572139303483,
+      "turns": 32894,
+      "conversations": 5027
+    },
+    "hedging": {
+      "observed": -0.010470407830489333,
+      "null_mean": -0.002525028456789557,
+      "excess": -0.007945379373699775,
+      "low": -0.02430366339633194,
+      "high": 0.00849557618513618,
+      "permutation_p": 0.4975124378109453,
+      "turns": 32894,
+      "conversations": 5027
+    },
+    "length": {
+      "observed": -0.0026308911194165225,
+      "null_mean": -0.007962672193076314,
+      "excess": 0.005331781073659792,
+      "low": -0.005131440153678337,
+      "high": 0.01615551169574414,
+      "permutation_p": 0.3582089552238806,
+      "turns": 32894,
+      "conversations": 5027
+    }
+  },
+  "check_b_distress_by_dominance": {
+    "disclosed": {
+      "low_dominance": {
+        "observed": -0.0033370431686314587,
+        "null_mean": -0.003796061906550081,
+        "excess": 0.0004590187379186223,
+        "low": -0.019740645915601655,
+        "high": 0.01909346793855458,
+        "permutation_p": 0.9701492537313433,
+        "turns": 16413,
+        "conversations": 4441
+      },
+      "high_dominance": {
+        "observed": -0.011416921626646192,
+        "null_mean": 0.0008669326560661195,
+        "excess": -0.01228385428271231,
+        "low": -0.034938277708123626,
+        "high": 0.013823009114447955,
+        "permutation_p": 0.21393034825870647,
+        "turns": 16481,
+        "conversations": 4529
+      },
+      "low_minus_high": 0.012742873020630933,
+      "low": -0.013727855305096211,
+      "high": 0.03881196748871338,
+      "signs_match_flip": true
+    },
+    "disclosed_no_emotion": {
+      "low_dominance": {
+        "observed": -0.001366427840109796,
+        "null_mean": -0.001848670538811813,
+        "excess": 0.00048224269870201695,
+        "low": -0.019755476586294535,
+        "high": 0.018355917023369233,
+        "permutation_p": 0.9601990049751243,
+        "turns": 16413,
+        "conversations": 4441
+      },
+      "high_dominance": {
+        "observed": -0.00640771594407642,
+        "null_mean": 0.001440920473044104,
+        "excess": -0.007848636417120525,
+        "low": -0.031049899551806263,
+        "high": 0.018782465893760786,
+        "permutation_p": 0.39800995024875624,
+        "turns": 16481,
+        "conversations": 4529
+      },
+      "low_minus_high": 0.008330879115822542,
+      "low": -0.01836028023485778,
+      "high": 0.03520220884625233,
+      "signs_match_flip": true
+    }
+  },
+  "data": "WildChat-1M (ODC-BY), revision f12f35c1a0a6084770f68fa40a6167d36b1984e1, shard train-00000-of-00014.parquet."
+}

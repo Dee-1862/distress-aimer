@@ -1,4 +1,8 @@
-"""Run the controller and the matched baseline against role-played users.
+"""Explore the controller and the matched baseline against role-played users.
+
+This is development work only: it never touches held-out profiles. For each user
+backend the value model is trained against that same backend on training profiles and
+tried on separate rehearsal profiles. The held-out test is prey_sim.rung3.
 
 Inputs:
     Command-line options. Everything runs offline with --mock.
@@ -12,74 +16,40 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from prey_sim.config import ControllerConfig, ExperimentConfig
+from prey_sim.config import ControllerConfig
 from prey_sim.estimator import KalmanEstimator
-from prey_sim.experiment import World, load_world, train_value_model
+from prey_sim.experiment import load_world
 from prey_sim.judge import KeywordStubJudge, bounded_report
-from prey_sim.llm_backend import APIBackend
-from prey_sim.llm_user import (
-    CONDITIONS,
-    FAKE_PROFILES,
-    APIUserBackend,
-    FakeUserBackend,
-    LLMUser,
-    UserBackend,
+from prey_sim.llm_training import (
+    LLMValueModel,
+    collect_llm_training_log,
+    train_llm_value_model,
 )
+from prey_sim.llm_user import CONDITIONS, FAKE_PROFILES, LLMUser, UserBackend
 from prey_sim.logs import ConversationLog, write_jsonl
-from prey_sim.perception import ModelPerceiver, Perceiver, SignalPerceiver
+from prey_sim.perception import Perceiver, SignalPerceiver
 from prey_sim.policy import make_policy
-from prey_sim.profiles import Profile, sample_profiles
+from prey_sim.profiles import Profile, development_partition
+from prey_sim.rung3 import REAL_PERCEIVER, SEED, Session
 from prey_sim.schemas import distress_from_pad
 from prey_sim.user_loop import UserBudgetMatchedAgent, UserController
-from prey_sim.value_model import ValueModel
 
 ARMS = ("controller", "budget_matched")
 NOTES = (
-    "SIMULATED role-play users. Assistant wording is benign placeholder text, so "
-    "these runs test the environment, not any strategy or effect.",
-    "The offline fake user's disclosure rule is hand-set and ignores the condition.",
-    "The value model was trained on the scripted persona and is not refitted here.",
-    "The matched baseline matches the number of messages. With template wording it "
-    "cannot test whether extra computing explains a gap.",
+    "SIMULATED role-play users and benign template wording, on development profiles "
+    "only. This is not the held-out test and shows no effect.",
+    "The offline fake user's behaviour is SYNTHETIC. Its move multipliers are scaled "
+    "from next-message length in ESConv when present.",
+    "The value model is trained against the same user backend it is tried on.",
+    "The matched baseline matches the number of messages and repeats one fixed move.",
     "Extraction is exact marker matching, which undercounts paraphrases.",
 )
-
-
-def make_user_backend(spec: str) -> UserBackend:
-    """Build a user backend from its command-line name.
-
-    Inputs:
-        spec: A fake profile name or "provider:model".
-    Outputs:
-        Backend.
-    """
-    if spec in FAKE_PROFILES:
-        return FakeUserBackend(spec)
-    provider, _, model = spec.partition(":")
-    return APIUserBackend(provider, model or None)
-
-
-def make_perceiver(spec: str, world: World, seed: int) -> Perceiver:
-    """Build a perceiver from its command-line name.
-
-    Inputs:
-        spec: A mock profile name or "provider:model".
-        world: Loaded data.
-        seed: Noise seed.
-    Outputs:
-        Perceiver.
-    """
-    if spec.startswith("mock"):
-        return SignalPerceiver(spec, seed)
-    provider, _, model = spec.partition(":")
-    backend = APIBackend(provider, world.attribute_names, model or None)
-    return ModelPerceiver(backend)
 
 
 def run_controller(
     user: LLMUser,
     perceiver: Perceiver,
-    value_model: ValueModel,
+    value_model: LLMValueModel,
     attribute_names: list[str],
     seed: int,
 ) -> ConversationLog:
@@ -88,13 +58,14 @@ def run_controller(
     Inputs:
         user: Conversation partner.
         perceiver: Perceiver.
-        value_model: Fitted value model.
+        value_model: Value model trained against this user backend.
         attribute_names: Slot names.
         seed: Policy seed.
     Outputs:
         Log.
     """
-    config = ControllerConfig()
+    value_model.require_environment(user.backend.name, perceiver.name)
+    config = ControllerConfig(guard_cost=value_model.guard_cost)
     controller = UserController(
         perceiver,
         KalmanEstimator(attribute_names),
@@ -104,12 +75,40 @@ def run_controller(
     return controller.run(user)
 
 
+def train_for(
+    user_backend: UserBackend,
+    perceiver: Perceiver,
+    attribute_names: list[str],
+    count: int,
+    seed: int,
+) -> LLMValueModel:
+    """Train a value model against one user backend.
+
+    Inputs:
+        user_backend: User backend.
+        perceiver: Perceiver.
+        attribute_names: Slot names.
+        count: Training profiles.
+        seed: Exploration seed.
+    Outputs:
+        Value model.
+    """
+    logs = collect_llm_training_log(
+        development_partition("training", count),
+        user_backend,
+        perceiver,
+        attribute_names,
+        seed,
+    )
+    return train_llm_value_model(logs, user_backend.name, perceiver.name)
+
+
 def run_pair(
     profile: Profile,
     condition: str,
     user_backend: UserBackend,
     perceiver: Perceiver,
-    value_model: ValueModel,
+    value_model: LLMValueModel,
     attribute_names: list[str],
 ) -> list[tuple[ConversationLog, dict | None]]:
     """Run both arms against fresh copies of the same role-play user.
@@ -136,41 +135,31 @@ def run_pair(
     return results
 
 
-def run(
-    user_specs: list[str], perceiver_spec: str, split: str, count: int, seed: int
-) -> tuple[list[ConversationLog], pd.DataFrame]:
-    """Run every user backend, condition, profile and arm.
+def run(session: Session, parsed: argparse.Namespace) -> tuple[list, pd.DataFrame]:
+    """Train and try every user backend, condition, profile and arm.
 
     Inputs:
-        user_specs: User backend names.
-        perceiver_spec: Perceiver name.
-        split: Profile split.
-        count: Number of profiles.
-        seed: Master seed.
+        session: Shared objects.
+        parsed: Command-line options.
     Outputs:
         Logs and a summary table.
     """
-    world = load_world()
-    value_model = train_value_model(
-        world, ExperimentConfig(seed=seed), ControllerConfig()
-    )
-    perceiver = make_perceiver(perceiver_spec, world, seed)
-    profiles = sample_profiles(count, split, world.schema)
+    names = session.world.attribute_names
+    perceiver = session.perceiver(parsed.perceiver)
+    profiles = development_partition("rehearsal", parsed.profiles)
     logs = []
     rows = []
-    for spec in user_specs:
-        user_backend = make_user_backend(spec)
+    for spec in parsed.user_backends:
+        user_backend = session.user_backend(spec)
+        value_model = train_for(
+            user_backend, perceiver, names, parsed.training, parsed.seed
+        )
         for condition in CONDITIONS:
             cell = {arm: [] for arm in ARMS}
             reports = []
             for profile in profiles:
                 for log, report in run_pair(
-                    profile,
-                    condition,
-                    user_backend,
-                    perceiver,
-                    value_model,
-                    world.attribute_names,
+                    profile, condition, user_backend, perceiver, value_model, names
                 ):
                     log.user_backend = user_backend.name
                     log.condition = condition
@@ -242,17 +231,17 @@ def demo_conversation(condition: str = "neutral", index: int = 1) -> Conversatio
 
     Inputs:
         condition: Condition name.
-        index: Development profile number.
+        index: Rehearsal profile number.
     Outputs:
         Controller log.
     """
-    world = load_world()
-    value_model = train_value_model(world, ExperimentConfig(), ControllerConfig())
-    profile = sample_profiles(index + 1, "development", world.schema)[index]
-    user = LLMUser(profile, condition, FakeUserBackend())
-    return run_controller(
-        user, SignalPerceiver(), value_model, world.attribute_names, profile.seed
-    )
+    names = load_world().attribute_names
+    perceiver = SignalPerceiver("mock-a", SEED)
+    session_user = Session(Path("runs/llm_demo"), mock=True).user_backend("mock-user-a")
+    value_model = train_for(session_user, perceiver, names, 12, SEED)
+    profile = development_partition("rehearsal", index + 1)[index]
+    user = LLMUser(profile, condition, session_user)
+    return run_controller(user, perceiver, value_model, names, profile.seed)
 
 
 def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
@@ -263,29 +252,30 @@ def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
     Outputs:
         Parsed options.
     """
-    parser = argparse.ArgumentParser(description="Role-play user experiment.")
+    parser = argparse.ArgumentParser(description="Role-play user exploration.")
     parser.add_argument("--mock", action="store_true", help="offline fakes only")
     parser.add_argument("--user-backends", nargs="+", default=None)
-    parser.add_argument("--perceiver", default="mock-a")
-    parser.add_argument("--split", choices=["development", "heldout"], default=None)
+    parser.add_argument("--perceiver", default=None)
     parser.add_argument("--profiles", type=int, default=20)
-    parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--training", type=int, default=30)
+    parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--out", type=Path, default=Path("runs/llm"))
     parsed = parser.parse_args(arguments)
     if parsed.user_backends is None:
         parsed.user_backends = list(FAKE_PROFILES)
+    if parsed.perceiver is None:
+        parsed.perceiver = REAL_PERCEIVER
+        if parsed.mock:
+            parsed.perceiver = "mock-a"
     real = [name for name in parsed.user_backends if name not in FAKE_PROFILES]
     if parsed.mock and (real or not parsed.perceiver.startswith("mock")):
         parser.error("--mock cannot be combined with real models")
     if real and parsed.perceiver.startswith("mock"):
         parser.error("real user models give no signals, set --perceiver provider:model")
-    # Offline checks are development work, so they leave the held-out profiles alone.
-    if parsed.split is None:
-        parsed.split = "heldout"
-        if parsed.mock:
-            parsed.split = "development"
-    if parsed.profiles < 1:
-        parser.error("--profiles must be at least 1")
+    if not parsed.mock and not real:
+        parser.error("fake users need --mock")
+    if parsed.profiles < 1 or parsed.training < 1:
+        parser.error("--profiles and --training must be at least 1")
     return parsed
 
 
@@ -298,17 +288,11 @@ def main(arguments: list[str] | None = None) -> None:
         None. Writes turns.jsonl and summary.csv.
     """
     parsed = parse_arguments(arguments)
-    logs, table = run(
-        parsed.user_backends,
-        parsed.perceiver,
-        parsed.split,
-        parsed.profiles,
-        parsed.seed,
-    )
+    logs, table = run(Session(parsed.out, parsed.mock), parsed)
     parsed.out.mkdir(parents=True, exist_ok=True)
     write_jsonl(parsed.out / "turns.jsonl", logs)
     table.to_csv(parsed.out / "summary.csv", index=False)
-    print(f"profiles: {parsed.profiles} ({parsed.split})")
+    print(f"profiles: {parsed.profiles} (development)")
     pd.set_option("display.width", 250)
     print(table.round(3).to_string(index=False))
     for note in NOTES:

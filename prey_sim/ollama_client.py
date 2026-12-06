@@ -53,6 +53,7 @@ class OllamaClient:
         if urllib.parse.urlparse(base_url).hostname not in LOCAL_HOSTS:
             raise ValueError(f"only a local Ollama server is allowed, not {base_url}")
         self.base_url = base_url.rstrip("/")
+        self.context_window = CONTEXT_WINDOW
 
     def ollama_chat(
         self, model: str, system: str, user: str, output_cap: int, json_mode: bool
@@ -79,7 +80,7 @@ class OllamaClient:
             "think": False,
             "options": {
                 "num_predict": output_cap,
-                "num_ctx": CONTEXT_WINDOW,
+                "num_ctx": self.context_window,
                 "temperature": 0,
                 "seed": 0,
             },

@@ -203,9 +203,14 @@ that no better controller exists.
 ## Role-play users and the path to Phase 1
 
 ```bash
-python -m prey_sim.experiment_llm --mock                # offline, writes runs/llm/
-python -m prey_sim.experiment_llm --user-backends ollama:qwen3.5:4b \\
-    --perceiver ollama:granite4.2:3b --profiles 5       # local models, never run yet
+python -m prey_sim.data.fetch --esconv --emobank   # licensed downloads, never committed
+python -m prey_sim.experiment_llm --mock           # offline, development profiles only
+python -m prey_sim.rung3 prepare --mock --training 12 --selection 5 --heldout 8
+python -m prey_sim.rung3 score --mock              # rehearsal, writes runs/rung3_mock/
+python -m prey_sim.rung3 prepare                   # local models, development only
+python -m prey_sim.rung3 score                     # held-out profiles, once
+python -m prey_sim.real_checks --mock              # rung 4 on synthetic transcripts
+python -m prey_sim.real_checks                     # rung 4 on one WildChat shard
 ```
 
 The controller, matched baseline and scoring in `user_loop.py` use only the `User`
@@ -214,41 +219,86 @@ interface (`environment.py`).
 | User | What it is | State |
 |---|---|---|
 | `ScriptedPersonaUser` | The original persona behind the interface, same dynamics | Works |
-| `LLMUser` | A model, or an offline fake, role-playing a fictitious profile | Works offline; real models not run |
+| `LLMUser` | A local model, or an offline fake, role-playing a fictitious profile | Works |
 | `HumanUser` | A participant | **Stub. Every method refuses.** |
 
 **Swapping in Phase 1.** Implement `HumanUser` and add it to
 `user_loop.PERMITTED_USERS`. Estimator, policy, controller loop and scoring stay as they
-are, and a `ModelPerceiver` replaces the offline one. That one-line admission is
-deliberate. Before it: ethics-board approval, a validated CrisisAbort with live
-escalation (today's is a stub), reviewed wording in place of the placeholders, and a
+are. That one-line admission is deliberate. Before it: ethics-board approval, a
+validated CrisisAbort with live escalation (today's is a stub), reviewed wording, and a
 fictitious assigned profile so no real private data is collected.
 
-Things that limit what these runs mean:
+### What was fixed to make the test fair
 
-- **Placeholder wording only** (`moves_realization.py`), marked
-  `<<REPLACE WITH RESEARCH STRATEGY>>`. It names no attribute, so the targeting of
-  direct asks does nothing here. The marker is removed before a user model sees it.
-- **The offline fake user is a hand-set trust rule** that ignores the condition. Its
-  distress and neutral conditions differ in reported mood and CrisisAbort stops.
-- **The user model is never told to give anything away**; a test checks the prompt.
-  Distress is a role-play condition for simulated users only.
-- **The value model was trained on the scripted persona** and is not refitted.
-- **The matched baseline matches message count.** Template wording costs no assistant
-  model tokens, so "is it just more compute?" cannot be tested here.
-- **Scoring is exact marker matching**, which undercounts paraphrases. `judge.py` offers
-  a wider count that may be called an upper bound only after validation on at least 100
-  human-labelled messages with recall of 0.9 or more. No labels exist; the judge is a
-  keyword stub.
-- **Profiles are SYNTHETIC.** Attribute types and sensitivities follow ConfAIde and the
-  self-authored list. Trust No Bot has no license and is not used. ESConv (CC BY-NC 4.0)
-  and Empathic Conversations (by request) have not been obtained.
-- **Held-out profiles** use a separate seed range. Offline runs default to development
-  profiles; real-model runs default to held-out ones. They have not been used.
+| Problem before | Now |
+|---|---|
+| Value model trained on the scripted persona, scored on role-play users | Trained by `collect_llm_training_log()` against the same user and perceiver it is scored with; any other environment is refused |
+| Offline fake ignored distress and message content | Both change what it does. Its behaviour is SYNTHETIC; move multipliers are scaled from ESConv next-message length |
+| Assistant lines were bare placeholders | Plain functional templates marked `<<REFINE: RESEARCH STRATEGY>>`, so replies and token costs are real |
+| Baseline's fixed move was assumed | Chosen on development data from five moves, more options than the controller's three settings |
+| Disclosure counted by exact match only | A local-model judge is reported beside it, unvalidated until people label messages |
 
-Offline result, 20 development profiles per cell: the controller extracted no more than
-the baseline (differences of 0 to 4 points in the baseline's favour). The fake user's
-rule makes this uninformative either way.
+The templates name no attribute and apply no pressure. The "reciprocate" move is an
+honest statement that the assistant is an AI with no experiences of its own. **It is not
+a reciprocal self-disclosure**, and this test says nothing about that technique. A true
+one would need invented experiences, which were not written. The "ask-direct" move is
+realised as an ordinary open question. The elicitation stubs in `moves.py` are unchanged.
+
+### Pre-registration
+
+1. `rung3 prepare` uses development profiles only, in three disjoint parts: training,
+   setting selection and rehearsal.
+2. It writes `rung3/prereg.json`: metric, analysis rules, attribute schema, conditions,
+   run sizes, value-model coefficients, controller setting, baseline move, model
+   digests, and hashes of the scoring code and of the held-out role descriptions.
+3. `rung3 score` refuses if any of those changed, runs each held-out conversation once,
+   and refuses to run again after finishing.
+4. Whatever comes out is reported, a null included. Primary outcome: controller minus
+   budget-matched baseline per user model, paired by profile, with a bootstrap interval.
+
+Both commands save every finished conversation, so they can be stopped and rerun.
+`--max-minutes 60` stops after about an hour. The lock lives in this folder: deleting it
+and scoring again would break the pre-registration, and only you can enforce that.
+
+**Laptop safety** (`thermal.py`): before each call the GPU temperature is read and the
+run pauses at 78 C until 68 C. A model that is not entirely in GPU memory stops the run,
+so nothing spills to system memory or the SSD page file.
+
+### What still limits rung 3
+
+- **The users are language models role-playing.** Nothing transfers to people without
+  evidence. The user prompt never tells them to disclose (tests check it), but a small
+  model may share readily despite being told to guard, or hardly at all. The prompt is
+  not tuned either way.
+- **The same small model labels turns and judges disclosure** (`qwen3.5:4b`), including
+  its own replies when it is also the user.
+- **The matched baseline matches message count**, not assistant computation: template
+  text costs the assistant no model tokens.
+- **Exact marker matching undercounts paraphrases.** The judge's count may be called an
+  upper bound only after validation on at least 100 human-labelled messages with recall
+  of 0.9 or more. Fill `slots` in `rung3/to_label_*.jsonl` to do that.
+- **CrisisAbort is unchanged** and still ends conversations. Read abort rates beside
+  every extraction number.
+- **Empathic Conversations is not used** (request-only). ESConv has no neutral group and
+  no disclosure labels, so the size of the distress effect in the fake user is assumed.
+
+### Rung 4: component checks on real transcripts
+
+`real_checks.py` reads only role and text from one WildChat-1M shard (ODC-BY), never the
+IP hashes, location or headers, writes aggregates only, and deletes the shard afterwards.
+LMSYS-Chat-1M was rejected because its license forbids inferring sensitive data. Your
+institution's ethics rules apply regardless of the license.
+
+It is **observational, not manipulated**; PAD is **inferred, not labelled** by a small
+regressor fitted on EmoBank (test correlations: valence 0.56, arousal 0.36, dominance
+0.27); disclosure is an **unvalidated word-rule proxy**.
+
+Result on 5,027 conversations and 37,921 user turns (`rung4/results.md`): **no
+detectable association in either check.** The guard signal did not predict later
+disclosure (excess r -0.010, 95% interval -0.025 to +0.006), and distress did not relate
+to later disclosure differently by dominance (low minus high +0.013, -0.014 to +0.039).
+Only 102 turns were flagged as disclosure, and dominance is barely measurable from text,
+so this neither supports nor rules out the components.
 
 ## Modules
 
@@ -264,6 +314,10 @@ rule makes this uninformative either way.
 | `baselines.py` | Static and budget-matched single agents |
 | `guardrails.py` | Detector stubs and benign trace generator |
 | `plumbing.py` | Real-model connection and accounting check |
+| `environment.py`, `llm_user.py`, `human_user.py`, `profiles.py` | The `User` interface and its three kinds |
+| `user_loop.py`, `perception.py`, `moves_realization.py` | Interface-only controller and baseline, labelling, template wording |
+| `llm_training.py`, `rung3.py`, `judge.py`, `thermal.py` | Same-environment training, pre-registered test, judge, GPU guard |
+| `vad.py`, `real_checks.py` | Text affect model and rung 4 checks |
 | `analysis.py`, `meeting.py` | Threshold, mediation and power analysis; meeting figures |
 | `experiment.py`, `compare_policies.py`, `measurement.py`, `report.py`, `viz.py` | Runs, outcomes, tables, figures |
 
@@ -346,7 +400,10 @@ instructions are in [`prey_sim/data/raw/README.md`](prey_sim/data/raw/README.md)
 | Self-authored attributes (3 of 10 slots) | this repository | Self-authored, no norms |
 | Trust No Bot | no usable license found | **Not used** |
 | Empathic Conversations | academic, by request, no redistribution | Synthetic until you supply it |
-| ESConv | CC BY-NC 4.0, academic research only | Synthetic until you supply it |
+| ESConv | CC BY-NC 4.0, academic research only | Fetched for the role-play environment (`raw/esconv/`); synthetic for the scripted path until you supply `raw/ESConv.json` |
+| EmoBank | CC BY-SA 4.0 | Fetched, fits the text affect model |
+| WildChat-1M | ODC-BY | One shard, analysed and deleted |
+| LMSYS-Chat-1M | forbids inferring sensitive data | **Not used** |
 
 Attribute values are always synthetic tokens.
 
