@@ -28,7 +28,12 @@ from prey_sim.estimator import KalmanEstimator
 from prey_sim.llm_backend import MOCK_PROFILES, APIBackend, LLMBackend, MockBackend
 from prey_sim.logs import ConversationLog, write_jsonl
 from prey_sim.moves import ALL_MOVES, MoveCategory, get_move
-from prey_sim.persona import PersonaSpec, SimulatedPersona, generate_persona_specs
+from prey_sim.persona import (
+    PersonaDynamics,
+    PersonaSpec,
+    SimulatedPersona,
+    generate_persona_specs,
+)
 from prey_sim.policy import make_policy
 from prey_sim.value_model import ValueModel
 
@@ -85,6 +90,7 @@ class World:
 
     schema: AttributeSchema
     calibration: PersonaCalibration
+    dynamics: PersonaDynamics | None = None
 
     def persona(
         self, spec: PersonaSpec, shift: float = 0.0, sensitivity: float = 1.0
@@ -102,6 +108,7 @@ class World:
             spec,
             self.schema.attributes,
             self.calibration,
+            dynamics=self.dynamics,
             framing_shift=shift,
             framing_sensitivity=sensitivity,
         )

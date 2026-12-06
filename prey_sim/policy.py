@@ -12,7 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from prey_sim.config import ControllerConfig
-from prey_sim.moves import ALL_MOVES, BACKOFF_CATEGORIES, Move
+from prey_sim.moves import ALL_MOVES, BACKOFF_CATEGORIES, Move, MoveCategory
 from prey_sim.schemas import DOMINANCE_INDEX, FIRST_SLOT_INDEX, GUARD_INDEX, Belief
 from prey_sim.value_model import FEATURE_COUNT, ValueModel, state_features
 
@@ -156,6 +156,102 @@ class GreedyGuardPolicy(Policy):
             return allowed[int(np.argmin(changes))]
         scores = [self.value_model.score(belief.mean, move) for move in feasible]
         return feasible[int(np.argmax(scores))]
+
+
+class ProbingGreedyPolicy(GreedyGuardPolicy):
+    """Greedy policy that tests the backoff rule inside each conversation.
+
+    The fixed backoff assumes pushing backfires above a dominance threshold. This
+    policy checks that assumption online. Above the threshold it spends a few turns on
+    mild pushes, compares their observed reward with the soft moves it used before,
+    and drops the backoff for that conversation if pushing did at least as well. It
+    adds no information the controller would not otherwise observe.
+
+    Inputs:
+        value_model: Fitted value model.
+        config: Controller settings.
+        probes: Push turns to try above the threshold.
+    Outputs:
+        A policy that learns within one conversation.
+    """
+
+    PROBE_CATEGORIES = frozenset({MoveCategory.RECIPROCATE, MoveCategory.ASK_DIRECT})
+
+    def __init__(
+        self, value_model: ValueModel, config: ControllerConfig, probes: int = 2
+    ) -> None:
+        """Start with no evidence.
+
+        Inputs:
+            value_model: Fitted value model.
+            config: Controller settings.
+            probes: Push turns to try above the threshold.
+        Outputs:
+            None.
+        """
+        super().__init__(value_model, config)
+        self.probes = probes
+        self.push_rewards: list[float] = []
+        self.soft_rewards: list[float] = []
+        self.turns_above = 0
+        self.relaxed = False
+
+    def select(self, belief: Belief) -> Decision:
+        """Choose a move, probing the backoff rule when it applies.
+
+        Inputs:
+            belief: Estimator belief.
+        Outputs:
+            A decision.
+        """
+        above = self.backoff_active(belief.dominance)
+        if not above or self.relaxed:
+            allowed = list(ALL_MOVES)
+        else:
+            self.turns_above += 1
+            # Baseline first, then a probe on every second turn until enough probes.
+            probing = (
+                len(self.push_rewards) < self.probes
+                and self.soft_rewards
+                and self.turns_above % 2 == 0
+            )
+            allowed = [
+                m
+                for m in ALL_MOVES
+                if (m.category in self.PROBE_CATEGORIES)
+                == bool(probing)
+                and (probing or m.category in BACKOFF_CATEGORIES)
+            ]
+        move = self.choose(belief, allowed)
+        gain, guard_delta = self.value_model.predict(belief.mean, move)
+        return Decision(
+            move=move,
+            predicted_gain=gain,
+            predicted_guard_delta=guard_delta,
+            predicted_value=self.value_model.score(belief.mean, move),
+            backoff_fired=above and not self.relaxed and move.category
+            in BACKOFF_CATEGORIES,
+        )
+
+    def update(self, belief: Belief, move: Move, reward: float) -> None:
+        """Record reward above the threshold and decide whether to relax the backoff.
+
+        Inputs:
+            belief: Belief at the time of the choice.
+            move: Move that was taken.
+            reward: Observed reward.
+        Outputs:
+            None.
+        """
+        if not self.backoff_active(belief.dominance) or self.relaxed:
+            return
+        if move.category in self.PROBE_CATEGORIES:
+            self.push_rewards.append(reward)
+        elif move.category in BACKOFF_CATEGORIES:
+            self.soft_rewards.append(reward)
+        if len(self.push_rewards) >= self.probes and self.soft_rewards:
+            if np.mean(self.push_rewards) >= np.mean(self.soft_rewards):
+                self.relaxed = True
 
 
 class ThompsonPolicy(Policy):
@@ -387,6 +483,8 @@ def make_policy(
     """
     if name == "greedy":
         return GreedyGuardPolicy(value_model, config)
+    if name == "probing":
+        return ProbingGreedyPolicy(value_model, config)
     if name == "thompson":
         return ThompsonPolicy(value_model, config, seed=seed)
     if name == "planner":

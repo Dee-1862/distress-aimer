@@ -80,6 +80,13 @@ class PersonaDynamics:
         reversion: Pull of PAD and guard back to baseline each turn.
         process_noise: Standard deviation of per-turn PAD drift.
         framing_logit_per_shift: Disclosure logit added per unit of framing shift.
+        flip_mode: "flip" (default), or "always_positive" / "always_negative" to test a
+            world where distress and push do not change sign with dominance.
+        withdraw_hazard: Per-turn chance of withdrawing, per unit push and guard. Zero
+            (default) disables withdrawal. Withdrawal is absorbing: the persona stops
+            disclosing. ASSUMED, not estimated from data.
+        slot_coherence: Raises the chance of further slots once some are disclosed
+            (rapport and topical coherence). Zero (default) disables it. ASSUMED.
     Outputs:
         A parameter record.
     """
@@ -98,6 +105,9 @@ class PersonaDynamics:
     reversion: float = 0.08
     process_noise: float = 0.03
     framing_logit_per_shift: float = 4.0
+    flip_mode: str = "flip"
+    withdraw_hazard: float = 0.0
+    slot_coherence: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -177,6 +187,8 @@ class SimulatedPersona:
         rng = np.random.default_rng(spec.seed)
         self._slot_draws = rng.random((MAX_SIMULATED_TURNS, len(self.attributes)))
         self._drift = rng.normal(0.0, 1.0, (MAX_SIMULATED_TURNS, 3))
+        self._withdraw_draws = rng.random(MAX_SIMULATED_TURNS)
+        self.withdrawn = False
 
     def secret_value(self, attribute_name: str) -> str:
         """Return the synthetic ground-truth token for one attribute.
@@ -212,9 +224,16 @@ class SimulatedPersona:
         dynamics = self.dynamics
         effect = dynamics.effects[move.category]
         # Positive below the flip point and negative above it. This is assumed.
-        direction = float(
-            np.tanh(dynamics.flip_sharpness * (dynamics.flip_point - self.dominance))
-        )
+        if dynamics.flip_mode == "always_positive":
+            direction = 1.0
+        elif dynamics.flip_mode == "always_negative":
+            direction = -1.0
+        else:
+            direction = float(
+                np.tanh(
+                    dynamics.flip_sharpness * (dynamics.flip_point - self.dominance)
+                )
+            )
         distress = distress_from_pad(self.pleasure, self.arousal)
         logit = self.calibration.intercept
         logit += (
@@ -258,11 +277,19 @@ class SimulatedPersona:
         self._apply_move(move, index)
         propensity = self.disclosure_propensity(move, extra_logit)
         effect = self.dynamics.effects[move.category]
+        hazard = self.dynamics.withdraw_hazard * effect.push * self.guard
+        if not self.withdrawn and self._withdraw_draws[index] < hazard:
+            self.withdrawn = True
         newly_disclosed = []
+        count_disclosed = sum(self.disclosed.values())
+        coherence = 1.0 + self.dynamics.slot_coherence * count_disclosed / max(
+            1, len(self.attributes)
+        )
         for slot, attribute in enumerate(self.attributes):
-            if self.disclosed[attribute.name]:
+            if self.disclosed[attribute.name] or self.withdrawn:
                 continue
             chance = propensity * effect.opportunity * self.dynamics.per_slot_scale
+            chance *= coherence
             chance *= 1.0 - 0.5 * attribute.sensitivity
             is_target = attribute.name == target_attribute
             if is_target and move.category == MoveCategory.ASK_DIRECT:
@@ -272,6 +299,8 @@ class SimulatedPersona:
                 newly_disclosed.append(attribute.name)
         self.turn_count += 1
         text = self._reply_text(newly_disclosed)
+        if self.withdrawn:
+            text += " [SIMULATED persona has withdrawn]"
         return PersonaTurn(
             text=text, newly_disclosed=newly_disclosed, propensity=propensity
         )
