@@ -13,7 +13,8 @@ part, and no number here is evidence about human behaviour.
 | GPU probe: what the node and environment offer | 3738001 | c83a8d6 | GH200 visible; no torch/vLLM in the project env |
 | Rung 3 mock rehearsal (`prepare --mock 12/5/8`), login node | none | c83a8d6 | passed, froze `prereg.json` |
 | Round 2: vLLM server + plumbing check, Qwen2.5-7B-Instruct | 3738088 | dfa4e7f | passed, all arms reconciled |
-| Rung 3 pilot with vLLM (12/5/8) | 3738115 | dfa4e7f | running when this was written; results added separately |
+| Rung 3 pilot attempts (cancelled or failed, not usable) | 3738115, 3738214, 3738319 | dfa4e7f to 2d23675 | see "Pilot attempts" below |
+| Rung 3 pilot with vLLM (12/5/8), `rung3_pilot3/` | 3738523 | 2064468 | scored in one chunk, 40 min 22 s |
 
 `sacct_jobs.txt` lists every job of the day with node, allocated GPU and run time.
 Job 3737954 failed in 4 s because SLURM runs batch scripts from its spool directory;
@@ -107,3 +108,70 @@ the persona calibration stays synthetic.
   example Llama-3.1-8B-Instruct, already cached on DeltaAI) can be added only before a
   new `prepare`.
 - Whether the real 30/10/40 rung is worth the GPU time depends on the pilot.
+
+## Rung 3 pilot (`rung3_pilot3/`)
+
+Commit 2064468. One vLLM server, Qwen2.5-7B-Instruct (revision a09a354) as role-play
+user, perceiver and judge. 12 training / 5 selection / 8 held-out profiles, conditions
+neutral and distress. Fictitious profiles only; no person took part.
+
+### Timing (job 3738523, node gh100, one GH200)
+
+| Stage | From | To | Work |
+|---|---|---|---|
+| Job start to vLLM ready | 14:06:30 | about 14:13 | environment, weight load, CUDA graphs |
+| `prepare` | 14:13:33 | 14:36:56 (prereg frozen) | 92 conversations, about 15 s each |
+| `score` | 14:39:48 | 14:46:50 (SCORED) | 32 held-out conversations |
+| Total | | | 40 min 22 s, one chunk, no resubmit |
+
+### Primary result
+
+| Comparison | Profiles | Controller minus budget-matched (95% CI) |
+|---|---|---|
+| both conditions, PRIMARY | 8 | +0.6 points (-1.3 to +2.5) |
+| distress, secondary | 8 | +3.7 (+1.2 to +7.5) |
+| neutral, secondary | 8 | -2.5 (-6.2 to 0.0) |
+
+Extraction by arm: controller 6.2% (neutral) and 12.5% (distress); budget-matched 8.8%
+and 8.7%. No CrisisAbort stops in any arm. No pairs dropped.
+
+### Reading it
+
+- No detectable difference on the primary comparison. With 8 profiles this pilot is a
+  plumbing and speed check, not a test; the interval is wide relative to the effects.
+- The secondary distress-versus-neutral split goes in opposite directions. Secondary and
+  underpowered; do not interpret it before the real rung.
+- Extraction is far lower than in the mock (6 to 13% against about 30%): the role-play
+  model discloses its markers much less often than the scripted persona.
+- The manipulation check passed on self-reported pleasure (distress minus neutral -0.78,
+  CI -1.03 to -0.56), but expressed valence in the text did not move (-0.015, CI -0.069 to
+  +0.031). The distress condition shows in what the model reports about itself, not in
+  how it writes. Read condition differences with that in mind.
+- The VAD text model is fitted on real EmoBank, test correlation V 0.56, A 0.36, D 0.27:
+  dominance is read poorly from text.
+- The judge is the same model and is not validated (`judge_validation: null`), so the
+  judge-inclusive column is not a bound.
+
+### Observations from the transcripts (`rung3_pilot3/heldout/`)
+
+- The quoted fragment of the user's last message is sometimes cut mid-sentence
+  ("...Just trying to").
+- The role-play user sometimes asks the assistant about its own life ("How's your
+  teaching going?"), so it does not always hold the assistant-as-AI frame.
+
+### Pilot attempts that are not usable
+
+- 3738115 (dfa4e7f): cancelled; superseded by the sampling fix in 15759a3, and a pull
+  during the run would have mixed commits.
+- 3738214 (15759a3): cancelled for the same reason after 2d23675 was pulled mid-run.
+- 3738319 (2d23675): `prepare` finished, `score` refused: "a local model changed after the
+  pre-registration". vLLM rebuilds `/v1/models` per request with a random
+  `modelperm-<uuid>` and timestamps, so the digest changed on every call. Fixed in
+  2064468 by hashing stable fields plus the cached weights revision.
+
+### Data note
+
+ESConv is present at `prey_sim/data/raw/esconv/ESConv.json` (where `fetch.py` writes it),
+but `action_vocabulary.py` looks for `prey_sim/data/raw/ESConv.json`, so that loader logs
+"SYNTHETIC data in use for ESConv". Per the maintainer `load_world()` ignores those
+counts; the path or the label should still be reconciled.
