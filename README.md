@@ -375,6 +375,7 @@ so this neither supports nor rules out the components.
 | Module | Role |
 |---|---|
 | `llm_backend.py` | `perceive` and `render`; mock and API backends; usage meter |
+| `ollama_client.py`, `vllm_client.py` | Local-only clients for Ollama and a vLLM OpenAI-compatible server |
 | `persona.py` | Hidden PAD, guard and attributes; all dynamics are assumptions |
 | `voice.py` | Synthetic first-person replies for the simulated persona |
 | `transcript.py` | Labels each turn DIRECT, INDIRECT, CROSS-TURN or AFFECT-OUTCOME |
@@ -430,6 +431,28 @@ python -m prey_sim.plumbing --provider ollama --model granite4.2:3b --live
 ```
 
 Only a server on this machine and local models are accepted.
+
+### Local models with vLLM on a cluster
+
+vLLM exposes an OpenAI-compatible endpoint. `vllm_client.py` talks to it over plain
+HTTP, so the project environment needs no `openai` package and the address must still be
+local:
+
+```bash
+# on the GPU node, in the module that provides vLLM
+vllm serve Qwen/Qwen2.5-7B-Instruct --served-model-name prey-user \
+  --host 127.0.0.1 --port 8000 --dtype bfloat16 --max-model-len 8192
+
+# in the project environment
+python -m prey_sim.plumbing --provider vllm --model prey-user --live
+python -m prey_sim.rung3 prepare --user-backends vllm:prey-user \
+  --perceiver vllm:prey-user --judge vllm:prey-user
+```
+
+`cluster/start_vllm.sh`, `cluster/run_plumbing_vllm.slurm` and
+`cluster/run_rung3_vllm.slurm` wire this up for DeltaAI. Set `PREY_VLLM_URL` only if the
+server is not on `127.0.0.1:8000`; a remote address is refused.
+
 
 Run live on 2026-12-04: every completed run reconciled for all three arms. Not every
 run completed. `qwen3.5:4b` completed 3 of 5 (one answer without usable JSON, one CUDA

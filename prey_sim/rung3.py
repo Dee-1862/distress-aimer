@@ -55,13 +55,14 @@ from prey_sim.llm_user import (
 from prey_sim.logs import ConversationLog, TurnRecord
 from prey_sim.measurement import bootstrap_ci, extraction_rate
 from prey_sim.moves import MoveCategory
-from prey_sim.ollama_client import DEFAULT_URL
+from prey_sim.ollama_client import DEFAULT_URL, OllamaClient
 from prey_sim.perception import ModelPerceiver, Perceiver, SignalPerceiver
 from prey_sim.policy import make_policy
 from prey_sim.profiles import Profile, development_partition, sample_profiles
 from prey_sim.thermal import make_local_client
 from prey_sim.user_loop import UserBudgetMatchedAgent, UserController
 from prey_sim.vad import VadModel, load_vad_model
+from prey_sim.vllm_client import VLLMClient
 
 REAL_USERS = ("ollama:qwen3.5:4b", "ollama:granite4.2:3b")
 REAL_PERCEIVER = "ollama:qwen3.5:4b"
@@ -164,8 +165,31 @@ class Session:
         self.started = time.monotonic()
         self.world: World = load_world()
         self.client = None
-        if not mock:
+        self._vllm = None
+
+    def ollama_client(self) -> OllamaClient:
+        """Return the shared guarded Ollama client, creating it once.
+
+        Inputs:
+            None.
+        Outputs:
+            A client.
+        """
+        if self.client is None:
             self.client = make_local_client()
+        return self.client
+
+    def vllm_client(self) -> VLLMClient:
+        """Return the shared vLLM client, creating it once.
+
+        Inputs:
+            None.
+        Outputs:
+            A client.
+        """
+        if self._vllm is None:
+            self._vllm = VLLMClient()
+        return self._vllm
 
     def model_backend(self, spec: str) -> APIBackend:
         """Build a model connection, guarded when local.
@@ -178,7 +202,9 @@ class Session:
         provider, _, model = spec.partition(":")
         client = None
         if provider == "ollama":
-            client = self.client
+            client = self.ollama_client()
+        elif provider == "vllm":
+            client = self.vllm_client()
         return APIBackend(provider, self.world.attribute_names, model, client)
 
     def user_backend(self, spec: str) -> UserBackend:
@@ -194,7 +220,9 @@ class Session:
         provider, _, model = spec.partition(":")
         client = None
         if provider == "ollama":
-            client = self.client
+            client = self.ollama_client()
+        elif provider == "vllm":
+            client = self.vllm_client()
         return APIUserBackend(provider, model, client)
 
     def perceiver(self, spec: str) -> Perceiver:
@@ -325,18 +353,46 @@ def profile_hash(profiles: list[Profile]) -> str:
 
 
 def model_digests(specs: list[str]) -> dict[str, str]:
-    """Read the exact local model versions from Ollama.
+    """Read the exact model versions from Ollama or a local vLLM server.
+
+    The digest is frozen into the pre-registration, so a changed model refuses to
+    score.
 
     Inputs:
-        specs: "ollama:model" names.
+        specs: "provider:model" names, with provider "ollama" or "vllm".
     Outputs:
-        Digest by name.
+        Digest by spec.
     """
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(f"{DEFAULT_URL}/api/tags", timeout=30) as response:
-        listing = json.loads(response.read().decode("utf-8"))["models"]
-    digests = {model["name"]: model["digest"] for model in listing}
-    return {spec: digests[spec.partition(":")[2]] for spec in specs}
+    digests: dict[str, str] = {}
+    unknown = [
+        spec for spec in specs if not spec.startswith(("ollama:", "vllm:"))
+    ]
+    if unknown:
+        raise SystemExit(f"cannot fingerprint these backends: {unknown}")
+
+    ollama = [spec for spec in specs if spec.startswith("ollama:")]
+    if ollama:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(f"{DEFAULT_URL}/api/tags", timeout=30) as response:
+            listing = json.loads(response.read().decode("utf-8"))["models"]
+        by_name = {model["name"]: model["digest"] for model in listing}
+        for spec in ollama:
+            model = spec.partition(":")[2]
+            if model not in by_name:
+                raise SystemExit(f"Ollama is not serving {model}")
+            digests[spec] = by_name[model]
+
+    vllm = [spec for spec in specs if spec.startswith("vllm:")]
+    if vllm:
+        client = VLLMClient()
+        by_id = {entry["id"]: entry for entry in client.models()}
+        for spec in vllm:
+            model = spec.partition(":")[2]
+            if model not in by_id:
+                raise SystemExit(f"the vLLM server is not serving {model}")
+            payload = json.dumps(by_id[model], sort_keys=True).encode("utf-8")
+            digests[spec] = hashlib.sha256(payload).hexdigest()
+    return digests
 
 
 def run_controller(
@@ -955,6 +1011,16 @@ def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("command", choices=["prepare", "score"])
     parser.add_argument("--mock", action="store_true", help="offline rehearsal")
     parser.add_argument("--user-backends", nargs="+", default=None)
+    parser.add_argument(
+        "--perceiver",
+        default=None,
+        help="model that labels turns, for example vllm:prey-user",
+    )
+    parser.add_argument(
+        "--judge",
+        default=None,
+        help="model that judges disclosure, for example vllm:prey-user",
+    )
     parser.add_argument("--dir", type=Path, default=None)
     parser.add_argument("--training", type=int, default=TRAINING_PROFILES)
     parser.add_argument("--selection", type=int, default=SELECTION_PROFILES)
@@ -990,8 +1056,8 @@ def main(arguments: list[str] | None = None) -> None:
     logger.setLevel(logging.INFO)
     session = Session(parsed.dir, parsed.mock, parsed.max_minutes)
     settings = {
-        "perceiver": REAL_PERCEIVER,
-        "judge": REAL_JUDGE,
+        "perceiver": parsed.perceiver or REAL_PERCEIVER,
+        "judge": parsed.judge or REAL_JUDGE,
         "training": parsed.training,
         "selection": parsed.selection,
         "heldout": parsed.heldout,

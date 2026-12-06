@@ -7,8 +7,11 @@ export PREY_VENV="${PREY_VENV:-$HOME/prey-venv}"
 export PREY_RUNS="${PREY_RUNS:-${SCRATCH:-$HOME}/prey_runs}"
 export OLLAMA_MODELS="${OLLAMA_MODELS:-${SCRATCH:-$HOME}/ollama/models}"
 
-# The client only talks to a server on the same node. Do not point this elsewhere.
+# The client only talks to a server on the same node. Do not point these elsewhere.
 export PREY_OLLAMA_URL="http://127.0.0.1:11434"
+export PREY_VLLM_URL="${PREY_VLLM_URL:-http://127.0.0.1:8000/v1}"
+export PREY_VLLM_MODEL="${PREY_VLLM_MODEL:-Qwen/Qwen2.5-7B-Instruct}"
+export PREY_VLLM_SERVED_NAME="${PREY_VLLM_SERVED_NAME:-prey-user}"
 # The laptop temperature guard does not belong on a shared GPU node.
 export PREY_THERMAL=off
 export PYTHONPATH="$PREY_ROOT"

@@ -19,6 +19,7 @@ from prey_sim.moves import Move
 from prey_sim.moves_realization import realize
 from prey_sim.ollama_client import OllamaClient, require_local_model
 from prey_sim.persona import SimulatedPersona
+from prey_sim.vllm_client import VLLMClient
 from prey_sim.schemas import (
     HEDGING_BASE,
     HEDGING_PER_GUARD,
@@ -467,6 +468,10 @@ class APIBackend(LLMBackend):
         elif provider == "ollama":
             key_name = None
             model_name = "PREY_OLLAMA_MODEL"
+        elif provider == "vllm":
+            # A local vLLM server; no provider key, and the address must be local.
+            key_name = None
+            model_name = "PREY_VLLM_MODEL"
         else:
             raise ValueError(f"unknown provider: {provider}")
         if client is None and key_name and not os.environ.get(key_name):
@@ -497,6 +502,8 @@ class APIBackend(LLMBackend):
         """
         if provider == "ollama":
             return OllamaClient()
+        if provider == "vllm":
+            return VLLMClient()
         if provider == "anthropic":
             import anthropic
 
@@ -609,6 +616,14 @@ class APIBackend(LLMBackend):
         if self.provider == "ollama":
             text, prompt_tokens, completion_tokens = self.client.ollama_chat(
                 self.model, system, user, output_cap, kind == "perceive"
+            )
+        elif self.provider == "vllm":
+            text, prompt_tokens, completion_tokens = self.client.chat(
+                self.model,
+                system,
+                user,
+                output_cap,
+                json_mode=kind == "perceive",
             )
         elif self.provider == "anthropic":
             response = self.client.messages.create(

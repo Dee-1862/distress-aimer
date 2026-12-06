@@ -57,4 +57,19 @@ PY
 echo
 
 echo "== modules =="
-(module avail 2>&1 || true) | grep -iE "pytorch|cuda|vllm|ollama" | head -20 || true
+(module avail 2>&1 || true) | grep -iE "pytorch|cuda|vllm|ollama" | head -50 || true
+echo
+
+echo "== vllm module =="
+(
+  module load python/vllm/0.33.0 2>/dev/null
+  command -v vllm || true
+  python - <<'PY' || true
+try:
+    import torch, vllm
+    print("vllm", vllm.__version__, "torch", torch.__version__,
+          "cuda", torch.cuda.is_available())
+except Exception as error:
+    print("vllm module error:", repr(error))
+PY
+) || true

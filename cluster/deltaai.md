@@ -127,45 +127,76 @@ hashes if upstream changed; that is fine, but note which revision you used.
 downgrade ESConv and EmoBank to SYNTHETIC, which is a diff you probably do not want to
 commit. Leave the variable unset on the cluster; the default does not write.
 
-## The GPU path is not decided yet
+## Round 2: vLLM from the site module
 
-The harness reaches local models through an Ollama server on `127.0.0.1`. On DeltaAI:
+The probe found `python/vllm/0.33.0`, built for DeltaAI with CUDA 13 and Python 3.12.
+It includes vLLM, torch, transformers, flashinfer and the OpenAI client. That settles
+the backend: run vLLM as a local server and keep the project environment on 3.11.
 
-- Ollama is not installed and is not a module.
-- The arm64 Ollama build exists, but GH200 cold starts are reported around 200 s, and
-  GPU support on Grace Hopper is not the path of least resistance.
-- DeltaAI's supported route is an NGC PyTorch container or the system PyTorch, with
-  `transformers` or `vLLM`.
+The choice for the pilot:
 
-Before writing a new backend, collect these on an interactive GH200 node:
+| Role | Model | Served name |
+|---|---|---|
+| user, perceiver, judge | `Qwen/Qwen2.5-7B-Instruct` | `prey-user` |
 
-```bash
-srun -A "$ACCOUNT" -p ghx4 --gres=gpu:1 --time=00:10:00 --pty bash
-nvidia-smi
-python -c "import torch; print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_device_name(0))"
-python -c "import transformers, vllm; print(transformers.__version__, vllm.__version__)" 2>&1
-module avail 2>&1 | grep -iE 'pytorch|cuda|vllm|ollama' | head
-```
+One model for all three roles keeps the pilot cheap and the server single. The rung can
+add a second user model later, before a new `prepare`, never between `prepare` and
+`score`.
 
-Or submit the same checks as a batch job (faster to queue on `ghx4-interactive`):
+### 1. Pull the model once
+
+The compute node may have no internet, so download into `HF_HOME` on a node that does:
 
 ```bash
-sbatch -A "$ACCOUNT" -p ghx4-interactive --gres=gpu:1 cluster/probe_gpu.slurm
-cat "cluster/logs/probe-<jobid>.out"
+cd /work/hdd/bjwh/dbhoomireddy/distress-aimer
+export PREY_RUNS=/work/hdd/bjwh/dbhoomireddy/prey_runs
+export HF_HOME=/work/hdd/bjwh/dbhoomireddy/hf_cache
+bash cluster/pull_vllm_model.sh Qwen/Qwen2.5-7B-Instruct
 ```
 
-Then pick one:
+### 2. Check the server path
 
-1. **transformers backend** — add a `HFBackend` that loads a small instruct model on the
-   GPU and implements `perceive`/`render`. No server, no port, but the model must fit
-   and the prompt must be built by hand.
-2. **vLLM OpenAI-compatible server** — start `vllm serve <model>` in the job and point a
-   new `vllm` provider at `http://127.0.0.1:8000/v1`. Closest to the existing
-   `APIBackend`, but needs an ARM-compatible vLLM build.
-3. **Ollama arm64** — least code, most risk. Try only if 1 and 2 are blocked.
+```bash
+sbatch -A bjwh-dtai-gh -p ghx4-interactive --gres=gpu:1 cluster/run_plumbing_vllm.slurm
+cat cluster/logs/vllm-plumbing-<jobid>.out
+```
 
-Until one of these is in place, do not submit `run_plumbing_gpu.slurm` or
-`run_rung3_gpu.slurm`; they will fail at `start_ollama.sh`.
+It starts vLLM on `127.0.0.1:8000`, waits for `/v1/models`, and runs the live plumbing
+check with `--provider vllm`. This is the first place a chat template or a
+`response_format` problem would show up. If the model rejects `response_format`, resubmit
+with `PREY_VLLM_JSON=0`; the perception prompt still asks for JSON.
+
+### 3. Pilot rung (12 / 5 / 8)
+
+```bash
+PREY_TRAINING=12 PREY_SELECTION=5 PREY_HELDOUT=8 \
+  sbatch -A bjwh-dtai-gh -p ghx4-interactive --gres=gpu:1 cluster/run_rung3_vllm.slurm
+```
+
+The output goes to `$PREY_RUNS/rung3_pilot`. This is a pilot, not the study: it checks
+the real-model path and measures speed. Do not report its numbers as the pre-registered
+result.
+
+### 4. Real rung (30 / 10 / 40)
+
+```bash
+PREY_TRAINING=30 PREY_SELECTION=10 PREY_HELDOUT=40 PREY_RUNG3_DIR=$PREY_RUNS/rung3 \
+  sbatch -A bjwh-dtai-gh -p ghx4-interactive --gres=gpu:1 cluster/run_rung3_vllm.slurm
+```
+
+`ghx4-interactive` is capped at 2 h, so the job stops after `PREY_MAX_MINUTES` (default
+80) and saves progress. Resubmit the same command until `$PREY_RUNS/rung3/SCORED`
+exists. If the queue is free, `ghx4` can run it in one go; that partition was about two
+days out on 2026-12-06.
+
+### Why not the alternatives
+
+- **In-process HFBackend** would need the project environment on the module's Python
+  3.12, and it duplicates serving logic.
+- **Ollama arm64** is not installed, cold-starts slowly on GH200, and is not the
+  supported route.
+- **Apptainer/NGC** works but is more moving parts than a module that is already built
+  for this machine.
 
 ## Pre-registration
 

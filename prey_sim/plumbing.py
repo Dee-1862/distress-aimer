@@ -274,12 +274,16 @@ def main(arguments: list[str] | None = None) -> None:
     """
     parser = argparse.ArgumentParser(description="Check the real-model plumbing.")
     parser.add_argument(
-        "--provider", choices=["anthropic", "openai", "ollama"], required=True
+        "--provider",
+        choices=["anthropic", "openai", "ollama", "vllm"],
+        required=True,
     )
     parser.add_argument("--live", action="store_true", help="call a real model")
     parser.add_argument("--turns", type=int, default=3)
     parser.add_argument("--model", help="model name, else read from the environment")
     parsed = parser.parse_args(arguments)
+    if parsed.provider == "vllm" and not parsed.live:
+        parser.error("the vllm provider needs --live; there is no offline fake")
     names = load_world().attribute_names
     if parsed.live:
         backend = APIBackend(
