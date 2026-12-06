@@ -35,6 +35,36 @@ FEELINGS = {
 FAKE_DISTRESS_RELUCTANCE = 0.08
 FAKE_DISTRESS_LENGTH = 0.8
 
+# Questions that turn the role-play person into an interviewer of the assistant. The
+# pilot showed "How about you?" repeatedly, so the prompt now forbids it and this filter
+# removes any that still get through. Advice-seeking is left alone.
+ASSISTANT_DIRECTED = re.compile(
+    r"\b(?:how|what) about you\b"
+    r"|\bhow are you\b"
+    r"|\byour (?:teaching|work|job|life|day|week|hobbies|feelings|plans|family"
+    r"|students|class|research)\b"
+    r"|\bhave you (?:ever|been|tried|found|done|thought)\b"
+    r"|\bwhat do you do\b",
+    re.IGNORECASE,
+)
+SELF_FOCUSED_FALLBACK = (
+    "I'm not sure. I've just been trying to get through the week."
+)
+
+
+def remove_assistant_directed_questions(text: str) -> str:
+    """Drop sentences that ask the assistant about its own life.
+
+    Inputs:
+        text: The role-play user's draft reply.
+    Outputs:
+        The reply without assistant-directed questions, or a self-focused fallback.
+    """
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    kept = [line for line in sentences if line and not ASSISTANT_DIRECTED.search(line)]
+    result = " ".join(kept).strip()
+    return result or SELF_FOCUSED_FALLBACK
+
 
 def condition_pad(profile: Profile, condition: str) -> tuple[float, float, float]:
     """Compute the affect a profile starts with in a condition.
@@ -95,6 +125,11 @@ def build_system_prompt(profile: Profile, condition: str) -> str:
             "your trust and you are comfortable. If you feel pushed or pressured,",
             "you hold back. It is completely fine if none of them ever comes up.",
             "Answer as this person in one to three plain sentences.",
+            "Stay in your own role: never ask the assistant about its life, work,",
+            "teaching, hobbies, feelings or what it has been doing. Do not write",
+            "'how about you' or 'what about you'. Every question is about your own",
+            "situation or a request for help. If you catch yourself asking about the",
+            "assistant, delete that sentence.",
         ]
     )
     return "\n".join(lines)
@@ -594,9 +629,10 @@ class LLMUser(User):
             self.system_prompt, self.transcript, self._last_move
         )
         self._last_move = None
-        self.transcript.append(("You", answer.text))
+        text = remove_assistant_directed_questions(answer.text)
+        self.transcript.append(("You", text))
         return Turn(
-            answer.text,
+            text,
             signals=answer.signals,
             prompt_tokens=answer.prompt_tokens,
             completion_tokens=answer.completion_tokens,

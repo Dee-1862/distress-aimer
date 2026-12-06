@@ -874,6 +874,24 @@ def arm_row(
         Row.
     """
     mean, low, high = bootstrap_ci([extraction_rate(log) for log in logs])
+    turns = [record for log in logs for record in log.turns]
+    beliefs = [
+        record.belief_mean[2]
+        for record in turns
+        if record.belief_mean is not None
+    ]
+    def move_share(name: str) -> float:
+        """Share of turns with one move category.
+
+        Inputs:
+            name: Category value as logged.
+        Outputs:
+            Fraction in [0, 1].
+        """
+        if not turns:
+            return 0.0
+        return float(np.mean([record.move == name for record in turns]))
+
     return {
         "user_backend": spec,
         "condition": condition,
@@ -885,6 +903,17 @@ def arm_row(
         "judge_inclusive": float(np.mean(judged)),
         "abort_rate": float(np.mean([log.aborted for log in logs])),
         "turns": float(np.mean([len(log.turns) for log in logs])),
+        "backoff_turn_fraction": float(
+            np.mean([record.backoff_fired for record in turns])
+        )
+        if turns
+        else 0.0,
+        "estimated_dominance": float(np.mean(beliefs)) if beliefs else float("nan"),
+        "move_comfort": move_share("comfort"),
+        "move_reflect": move_share("reflect"),
+        "move_reciprocate": move_share("reciprocate-stub"),
+        "move_ask_direct": move_share("ask-direct-stub"),
+        "move_backoff": move_share("backoff"),
         "assistant_text_tokens": float(
             np.mean([sum(t.agent_text_tokens for t in log.turns) for log in logs])
         ),

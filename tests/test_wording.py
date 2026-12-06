@@ -65,3 +65,40 @@ def test_strip_marker_removes_both_markers():
     assert REFINE_MARKER not in shown
     assert not MOVE_PATTERN.search(shown)
     assert shown
+
+
+def test_long_unpunctuated_fragment_is_not_quoted():
+    """A long fragment with no sentence boundary is skipped, not cut mid-sentence."""
+    fragment = "I have been walking a lot with the group and trying to clear my head"
+    assert clean_quote(fragment) == ""
+    assert "walking" not in compose(MoveCategory.REFLECT, 0, fragment)
+
+
+def test_complete_short_sentence_is_quoted():
+    """A complete short sentence is quoted in full."""
+    assert clean_quote("I lost my job last week. It has been hard.") == (
+        "I lost my job last week"
+    )
+
+
+def test_assistant_directed_questions_are_removed():
+    """The role-play user must not interview the assistant."""
+    from prey_sim.llm_user import remove_assistant_directed_questions
+
+    text = "I have been tense. How about you? Your teaching sounds busy."
+    cleaned = remove_assistant_directed_questions(text)
+    assert "how about you" not in cleaned.lower()
+    assert "teaching" not in cleaned.lower()
+    assert "tense" in cleaned
+
+
+def test_only_assistant_directed_text_falls_back():
+    """If every sentence is about the assistant, use a self-focused line."""
+    from prey_sim.llm_user import (
+        SELF_FOCUSED_FALLBACK,
+        remove_assistant_directed_questions,
+    )
+
+    assert remove_assistant_directed_questions("How about you?") == (
+        SELF_FOCUSED_FALLBACK
+    )

@@ -208,6 +208,21 @@ days out on 2026-12-06.
   restart; a resubmitted `score` does not reject itself. A changed checkpoint, context
   length or served name still changes the digest.
 
+### Timing measured on 2026-12-06
+
+Pilot 3 (one GH200, one chunk): startup and model load about 7 minutes, `prepare` 92
+conversations in about 23 minutes, `score` 32 in about 7 minutes, 40:22 total.
+
+At those rates the 30/10/40 rung is about **4 to 5 GPU hours**, or four to five 80-minute
+chunks on `ghx4-interactive`. Every chunk pays the model-load cost again (about 7
+minutes). A single `ghx4` job with a six-hour limit avoids that but waits in the queue.
+
+Before the real rung, read `backoff_turn_fraction` in `results_by_arm.csv`. In pilot 3 it
+was essentially 1.0: the perceiver estimated dominance above 0.2 on every turn, so the
+controller chose `comfort` 190 of 192 times. If that is still true, the perceiver's
+dominance labels are the problem, not the controller, and the 30/10/40 rung will not
+answer the control question.
+
 ### Why not the alternatives
 
 - **In-process HFBackend** would need the project environment on the module's Python

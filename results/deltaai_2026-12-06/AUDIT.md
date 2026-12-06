@@ -79,3 +79,46 @@ is the right companion slide.
 3. Copy that pilot's `prereg.json`, `results.md`, `results_differences.csv` and
    `checks.json` into this folder.
 4. Only then decide whether the real 30/10/40 rung is worth the GPU time.
+
+## Pilot 3 review (job 3738523)
+
+The pilot is a plumbing and speed check, not a test. It did what a pilot should: it
+found four problems before the real rung.
+
+1. **The controller collapsed to one move (high).** Across the 32 held-out transcripts,
+   `comfort` was chosen on 190 of 192 controller turns and `reflect` on 2. The
+   `backoff` fired on essentially every turn because the perceiver estimated dominance
+   at 0.26 to 0.45, above the 0.2 threshold. The controller was therefore comparing a
+   near-constant comfort policy with the baseline, not testing adaptation. The primary
+   result (controller minus baseline, both conditions) is +0.6 points (-1.3 to +2.5),
+   which is consistent with that. `rung3` now reports `backoff_turn_fraction`,
+   `estimated_dominance` and the per-move shares, so this is visible next time. The
+   perceiver prompt now defines dominance ("control over one's own situation", not
+   assertiveness or talkativeness) and says that asking questions or writing a long
+   message does not raise it.
+2. **Cut-off quotes (medium).** The composer quoted a 70-character prefix, so lines
+   ended mid-sentence ("...to clear my"). It now quotes only a complete short sentence
+   and skips a long unpunctuated fragment; a short unpunctuated remark is allowed.
+3. **Role confusion (medium).** The role-play user asked the assistant about its own
+   life on 113 turns ("How about you? Your teaching?"). The system prompt now forbids
+   it, and a deterministic filter removes any such sentence that still appears, falling
+   back to a self-focused line.
+4. **ESConv path mismatch (low).** `fetch.py` writes `raw/esconv/ESConv.json` but
+   `action_vocabulary.py` looked for `raw/ESConv.json`, so it reported synthetic ESConv
+   with the file present. Fixed; a test covers the nested path.
+
+The other numbers are as reported: extraction 6 to 13% against about 30% in the mock,
+the manipulation check passes on self-reported pleasure (-0.775) but the expressed
+valence shift is -0.015 (interval includes zero), CrisisAbort never fired, and the judge
+is the same model as the user and perceiver and is not validated.
+
+Timing: startup and model load about 7 minutes, prepare 92 conversations in about 23
+minutes, score 32 in about 7 minutes, 40:22 total. At those rates the 30/10/40 rung is
+about 4 to 5 GPU hours, or four to five 80-minute chunks on `ghx4-interactive`. Every
+chunk pays the model-load cost again; a single `ghx4` job with a six-hour limit avoids
+that but waits in the queue.
+
+Before the real rung: pull the fixes, start a **new** folder (`rung3_pilot4` or
+`rung3`), and check the new `backoff_turn_fraction` before trusting the comparison. If
+it is still near 1.0, the perceiver's dominance labels are the problem, not the
+controller.

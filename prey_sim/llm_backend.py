@@ -532,7 +532,12 @@ class APIBackend(LLMBackend):
             "You label synthetic test text. Return only JSON with numeric keys "
             "valence, arousal, dominance in [-1, 1], hedging_rate and reply_length "
             "in [0, 1], and slot_cues, an object giving 0 or 1 for each of: "
-            f"{', '.join(self.attribute_names)}."
+            f"{', '.join(self.attribute_names)}. "
+            "Dominance is how much control the speaker sounds they have over their own "
+            "situation, not how assertive, cheerful or talkative they are. +1 means in "
+            "control and agentic, 0 neutral, -1 helpless or overwhelmed. Asking the "
+            "assistant questions, writing a long message or sounding friendly does not "
+            "by itself raise dominance."
         )
         answer = self._complete("perceive", instruction, turn_text)
         try:

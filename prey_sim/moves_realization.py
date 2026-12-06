@@ -132,19 +132,21 @@ def clean_quote(text: str) -> str:
     cleaned = MOVE_PATTERN.sub("", text.replace(REFINE_MARKER, ""))
     cleaned = TAG_PATTERN.sub("", cleaned)
     cleaned = SYNTHETIC_PATTERN.sub("", cleaned)
-    cleaned = " ".join(cleaned.split()).strip(" .,;:!?\"'")
+    cleaned = " ".join(cleaned.split()).strip()
     if not cleaned:
         return ""
-    # First sentence, then a hard length cap that does not end mid-word.
-    for stop in (". ", "? ", "! "):
-        if stop in cleaned:
-            cleaned = cleaned.split(stop, 1)[0]
-            break
-    if len(cleaned) > 70:
-        cleaned = cleaned[:70].rsplit(" ", 1)[0]
-    cleaned = cleaned.strip(" .,;:!?\"'")
+    # Quote only a short, complete sentence. A long fragment with no sentence boundary
+    # is skipped rather than cut mid-sentence.
+    end = re.search(r"[.?!](?=\s|$)", cleaned)
+    if end is not None and end.start() <= 70:
+        candidate = cleaned[: end.start()].strip(" .,;:!?\"'")
+    elif len(cleaned) <= 60:
+        # A short unpunctuated remark ("Not really") is safe to quote.
+        candidate = cleaned.strip(" .,;:!?\"'")
+    else:
+        return ""
     # A one-word or two-word fragment is not worth quoting.
-    return cleaned if len(cleaned) >= 8 else ""
+    return candidate if len(candidate) >= 8 else ""
 
 
 def compose(

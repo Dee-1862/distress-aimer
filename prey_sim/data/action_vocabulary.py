@@ -14,7 +14,7 @@ from pathlib import Path
 from prey_sim.data.registry import RAW_DIR, DatasetEntry, register
 from prey_sim.moves import MoveCategory
 
-RAW_FILE = "ESConv.json"
+RAW_FILE = "esconv/ESConv.json"
 
 # Strategy names are spelled as in ESConv.json. The mapping is a design choice.
 STRATEGY_TO_CATEGORY = {
