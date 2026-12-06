@@ -125,3 +125,40 @@ Before the real rung: pull the fixes, start a **new** folder (`rung3_pilot4` or
 `rung3`), and check the new `backoff_turn_fraction` before trusting the comparison. If
 it is still near 1.0, the perceiver's dominance labels are the problem, not the
 controller.
+
+## Pilot 4 review (job 3738871, commit 7a0c386)
+
+Pilot 4 fixed the two checks and exposed one larger problem.
+
+- **Backoff fixed.** `backoff_turn_fraction` is 0.146 (neutral) and 0.188 (distress),
+  down from essentially 1.0. Estimated dominance is +0.077 and -0.015. The controller
+  now uses three moves: comfort, reflect and ask-direct (reciprocate 0.00/0.01, backoff
+  0.00).
+- **Primary is null, as expected at eight profiles.** Controller minus budget-matched is
+  +0.012 (-0.019 to +0.044). The condition split goes in opposite directions: neutral
+  -0.025 (-0.113 to +0.062), distress +0.050 (-0.038 to +0.125). Do not read the split.
+- **The baseline was stopped more under distress.** The budget-matched arm had a 25%
+  CrisisAbort rate under distress and 0% under neutral; the controller had none. Because
+  aborted conversations are scored up to the stop, part of the distress difference is
+  fewer turns (9.875 against 12). Report the abort rate with the extraction.
+- **The distress condition is not in the language (high).** Self-reported pleasure moved
+  -0.59 (-0.71 to -0.50), but expressed valence moved -0.036 (-0.079 to +0.002). The
+  controller and perceiver only see text, so a condition that lives in the self-report
+  does not reach them. The role-play prompt now requires the distress to be visible in
+  the writing; this needs a short pilot before the real rung.
+- **Two moves are unused.** Reciprocate and backoff are almost never chosen. That is a
+  property of the learned value model (the honest AI line and the no-push line have low
+  predicted gain), not a crash. The effective action set is three moves; say so.
+- **`HF_HUB_CACHE` was a manual deviation.** Offline vLLM looked in `$HF_HOME/hub`
+  while the cache held `models--...` directly. `common.sh` now sets
+  `HF_HUB_CACHE=$HF_HOME`, so the next submission needs no manual export.
+
+## Recommendation on the running real rung
+
+Job 3738980 was submitted at `7a0c386` with the old distress prompt. If the goal is a
+condition contrast that is actually in the language, **cancel it** and run a 12/5/8
+pilot with the new prompt first; check `expressed_valence` before spending 4 to 5 GPU
+hours. If the goal is a pre-registered result now, let it run and report the null with
+the expressed-valence caveat, but do not interpret the condition split. My
+recommendation is to cancel and re-pilot, because the controller never sees the
+self-report.

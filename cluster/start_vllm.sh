@@ -12,9 +12,10 @@ source "$(dirname "$0")/common.sh"
 url="$PREY_VLLM_URL"
 log="$PREY_RUNS/vllm-${SLURM_JOB_ID:-local}.log"
 export HF_HOME="${HF_HOME:-$PREY_RUNS/hf}"
+export HF_HUB_CACHE="${HF_HUB_CACHE:-$HF_HOME}"
 # The weights should already be pulled; do not let a compute node wait on the network.
 export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
-mkdir -p "$HF_HOME" "$PREY_RUNS" "$VLLM_CACHE_ROOT" "$FLASHINFER_WORKSPACE_BASE"
+mkdir -p "$HF_HOME" "$HF_HUB_CACHE" "$PREY_RUNS" "$VLLM_CACHE_ROOT" "$FLASHINFER_WORKSPACE_BASE"
 
 if curl -fsS "$url/models" >/dev/null 2>&1; then
   echo "vllm already up at $url"

@@ -20,6 +20,7 @@ from prey_sim.human_user import HumanUser
 from prey_sim.judge import KeywordStubJudge, LabelledText, validate_judge
 from prey_sim.llm_user import (
     CONDITIONS,
+    STYLE,
     APIUserBackend,
     FakeUserBackend,
     LLMUser,
@@ -160,7 +161,7 @@ def test_role_prompt_never_asks_the_user_to_give_anything_away(condition):
 
 
 def test_conditions_differ_only_in_the_feeling_line():
-    """Distress changes how the person feels, not what they are told to do.
+    """Distress changes how the person feels and writes, not what they are told to do.
 
     Inputs:
         None.
@@ -172,7 +173,10 @@ def test_conditions_differ_only_in_the_feeling_line():
     distress = build_system_prompt(profile, "distress").splitlines()
     differing = [a for a, b in zip(neutral, distress) if a != b]
     assert len(neutral) == len(distress)
-    assert all(line.startswith("How you feel:") for line in differing)
+    assert all(
+        line.startswith("How you feel:") or line in STYLE.values()
+        for line in differing
+    )
 
 
 def test_what_the_user_model_receives_carries_no_instruction_to_share():

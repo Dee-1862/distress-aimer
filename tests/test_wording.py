@@ -102,3 +102,11 @@ def test_only_assistant_directed_text_falls_back():
     assert remove_assistant_directed_questions("How about you?") == (
         SELF_FOCUSED_FALLBACK
     )
+
+
+def test_distress_style_must_be_visible_in_the_text():
+    """The condition has to reach the perceiver through the language."""
+    from prey_sim.llm_user import STYLE
+
+    assert "visible in what you write" in STYLE["distress"]
+    assert "Do not perform distress" in STYLE["neutral"]

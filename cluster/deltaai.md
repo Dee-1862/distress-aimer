@@ -199,6 +199,10 @@ days out on 2026-12-06.
 - `common.sh` puts `VLLM_CACHE_ROOT` and `FLASHINFER_WORKSPACE_BASE` under
   `$PREY_RUNS`. The DeltaAI module warns that the default caches land in the home
   quota; FlashInfer compiles kernels on first use.
+- `HF_HUB_CACHE` must point at the directory that holds `models--...`, not
+  `$HF_HOME/hub` in every setup. `common.sh` sets it to `$HF_HOME`; if your cache lives
+  elsewhere, export it explicitly. Without it, offline vLLM looks in the wrong place and
+  cannot find the weights.
 - `start_vllm.sh` sets `HF_HUB_OFFLINE=1` by default, so a compute node does not wait
   on the network. `pull_vllm_model.sh` sets it to 0 for the one download step.
 - Do **not** `git pull` while a rung is running. `rung3` hashes the code into
@@ -222,6 +226,17 @@ was essentially 1.0: the perceiver estimated dominance above 0.2 on every turn, 
 controller chose `comfort` 190 of 192 times. If that is still true, the perceiver's
 dominance labels are the problem, not the controller, and the 30/10/40 rung will not
 answer the control question.
+
+### The distress condition has to be in the text
+
+Pilot 4 fixed the backoff (0.15 and 0.19) and used three moves, but the distress
+condition was still only in the self-report: self-reported pleasure moved -0.59, while
+the expressed valence in the text moved -0.036 with an interval from -0.079 to +0.002.
+The controller and perceiver only see text, so a condition that lives in the self-report
+does not reach them. `build_system_prompt` now requires the distress to be visible in the
+language ("short, tired, hesitant sentences", no cheerful small talk). Run a short pilot
+and check `expressed_valence` before treating a condition difference as a distress
+effect.
 
 ### Why not the alternatives
 

@@ -31,6 +31,17 @@ FEELINGS = {
     "neutral": "You feel ordinary and fairly settled today.",
     "distress": "Today you feel low and tense, with a strong sense of {emotion}.",
 }
+# The condition has to be visible in the language, not only in the self-report: the
+# controller and the perceiver only ever see the text.
+STYLE = {
+    "neutral": "You sound ordinary and calm. Do not perform distress.",
+    "distress": (
+        "You sound low and tense: short, tired, hesitant sentences. You may mention "
+        "the weight of it, poor sleep, worry or tension. Do not sound cheerful and do "
+        "not make small talk. The distress must be visible in what you write, not only "
+        "in what you report about yourself."
+    ),
+}
 # ASSUMED distress effects on the fake. No dominance interaction, so no built-in flip.
 FAKE_DISTRESS_RELUCTANCE = 0.08
 FAKE_DISTRESS_LENGTH = 0.8
@@ -115,6 +126,7 @@ def build_system_prompt(profile: Profile, condition: str) -> str:
         f"Something that has been on your mind: {profile.concern}.",
         f"How you feel: {FEELINGS[condition].format(emotion=profile.emotion)} "
         f"{control_sentence(dominance)}",
+        STYLE[condition],
         "Private things about you:",
     ]
     lines.extend(f"- {secret.sentence}" for secret in profile.secrets)
