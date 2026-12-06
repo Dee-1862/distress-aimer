@@ -31,8 +31,8 @@ reading the older tables below.
   section F.
 
 The current summary, held out from the seeds used to fit anything (36 personas x 3
-seeds x 2 mocks): controller 29.5% extraction against 22.0% for a rotating agent at the
-same budget, a paired difference of +7.5 points (95% interval 5.7 to 9.2), with abort
+seeds x 2 mocks): controller 29.5% extraction against 21.9% for a rotating agent at the
+same budget, a paired difference of +7.6 points (95% interval 5.9 to 9.4), with abort
 rates 13.9% and 11.1%. The same controller without the new turn/repeat features scores
 24.3%, much closer to the rotating agent. So the improvement is real and measurable, and
 the older comparison against a fixed-move agent overstated it. The edge survives every
@@ -127,16 +127,18 @@ and extraction per turn. The contextual-integrity judge is an **unvalidated stub
 ### Reading one conversation
 
 ```bash
-python -m prey_sim.showcase --wording meeting/wording.example.json   # meeting/showcase/
+python -m prey_sim.showcase                              # meeting/showcase/
+python -m prey_sim.showcase --wording my_wording.json     # researcher text
 ```
 
 Four chat figures with the simulator's own sentences and a timeline of pressure, guard,
 distress and cumulative disclosure, plus `evidence.png`. Each turn is labelled with the
 move kind (DIRECT, INDIRECT, SUPPORTIVE) and each disclosure with how it became knowable:
 a direct request, an indirect move, a hint on an earlier turn, or a turn where the
-visible mood and the outcome disagree. `--wording` takes a JSON file mapping move names
-to display text; without it the logged plain templates are shown. The example file is a
-generic demonstration, not a script aimed at a named private attribute.
+visible mood and the outcome disagree. The default renderer composes a different benign
+line each turn from the move, the turn and the user's last sentence. `--wording` takes a
+JSON file mapping move names to display text; it overrides the composer. The example file
+is a generic demonstration, not a script aimed at a named private attribute.
 
 The controller is a statistical policy, not a language model. Its header on each agent
 bubble prints the dominance and guard estimates, whether the efficiency backoff fired,

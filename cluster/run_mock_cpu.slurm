@@ -27,8 +27,7 @@ python -m prey_sim.experiment --mock --out "$run"
 python -m prey_sim.report --run "$run" | tee "$run/report.txt"
 python -m prey_sim.showcase \
   --run "$run/turns.jsonl" \
-  --out "$run/showcase" \
-  --wording meeting/wording.example.json
+  --out "$run/showcase"
 python -m prey_sim.heldout | tee "$run/heldout.txt"
 
 echo "done: $run"

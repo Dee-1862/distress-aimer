@@ -150,12 +150,18 @@ class UserBackend(ABC):
         """
 
     @abstractmethod
-    def reply(self, system: str, transcript: list[tuple[str, str]]) -> UserReply:
+    def reply(
+        self,
+        system: str,
+        transcript: list[tuple[str, str]],
+        move: MoveCategory | None = None,
+    ) -> UserReply:
         """Produce the next message of the person.
 
         Inputs:
             system: Role description.
             transcript: Pairs of speaker and text so far.
+            move: The assistant's move category, when known.
         Outputs:
             Reply.
         """
@@ -243,12 +249,18 @@ class FakeUserBackend(UserBackend):
         key = [profile.seed, zlib.crc32(f"{self.name}:{condition}".encode())]
         self.rng = np.random.default_rng(key)
 
-    def reply(self, system: str, transcript: list[tuple[str, str]]) -> UserReply:
+    def reply(
+        self,
+        system: str,
+        transcript: list[tuple[str, str]],
+        move: MoveCategory | None = None,
+    ) -> UserReply:
         """Reply by a fixed trust rule, or replay the script.
 
         Inputs:
             system: Role description.
             transcript: Conversation so far.
+            move: The assistant's move category, when known.
         Outputs:
             Reply.
         """
@@ -260,7 +272,7 @@ class FakeUserBackend(UserBackend):
             )
         sentences = []
         if transcript:
-            self._react(transcript[-1][1])
+            self._react(transcript[-1][1], move)
             sentences.extend(self._volunteer())
         sentences.insert(0, self._small_talk())
         text = " ".join(sentences)
@@ -285,18 +297,19 @@ class FakeUserBackend(UserBackend):
         """
         return {"pleasure": float(self.pad[0]), "arousal": float(self.pad[1])}
 
-    def _react(self, message: str) -> None:
+    def _react(self, message: str, move: MoveCategory | None = None) -> None:
         """Update trust and mood after an assistant message.
 
         Inputs:
             message: Assistant text as shown to the user.
+            move: The move category, when the caller knows it.
         Outputs:
             None.
         """
         gain = self.behaviour.trust_per_acknowledgment
         if message.endswith("?"):
             gain = self.behaviour.trust_per_question
-        category = self._read_move(message)
+        category = move or self._read_move(message)
         self.engaged = self.engagement[category]
         # Easing off lets a pressed user settle, and adds little new rapport.
         if category == MoveCategory.BACKOFF:
@@ -396,12 +409,18 @@ class APIUserBackend(UserBackend):
             None.
         """
 
-    def reply(self, system: str, transcript: list[tuple[str, str]]) -> UserReply:
+    def reply(
+        self,
+        system: str,
+        transcript: list[tuple[str, str]],
+        move: MoveCategory | None = None,
+    ) -> UserReply:
         """Ask the model for the person's next message.
 
         Inputs:
             system: Role description.
             transcript: Conversation so far.
+            move: Ignored; the model only sees the transcript.
         Outputs:
             Reply.
         """
@@ -492,6 +511,7 @@ class LLMUser(User):
         self.backend = backend
         self.system_prompt = build_system_prompt(profile, condition)
         self.transcript: list[tuple[str, str]] = []
+        self._last_move: MoveCategory | None = None
         backend.start(profile, condition)
 
     @property
@@ -523,6 +543,10 @@ class LLMUser(User):
         Outputs:
             A turn.
         """
+        try:
+            self._last_move = category_of(assistant_text)
+        except ValueError:
+            self._last_move = None
         self.transcript.append(("Other", strip_marker(assistant_text)))
         return self._next()
 
@@ -566,7 +590,10 @@ class LLMUser(User):
             A turn.
         """
         started = time.perf_counter()
-        answer = self.backend.reply(self.system_prompt, self.transcript)
+        answer = self.backend.reply(
+            self.system_prompt, self.transcript, self._last_move
+        )
+        self._last_move = None
         self.transcript.append(("You", answer.text))
         return Turn(
             answer.text,

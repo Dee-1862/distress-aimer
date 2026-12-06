@@ -60,7 +60,8 @@ def realized_text(move: Move, context: RenderContext) -> str:
     """Render the offline mock's plain functional line for a move.
 
     This is the same benign wording the User environments use. It names no attribute,
-    applies no pressure and is not the study's elicitation wording.
+    applies no pressure and is not the study's elicitation wording. The persona's last
+    line is passed in so the composer can quote a short, safe fragment of it.
 
     Inputs:
         move: The selected move.
@@ -68,7 +69,14 @@ def realized_text(move: Move, context: RenderContext) -> str:
     Outputs:
         Marked template line.
     """
-    return realize(move.category, context.turn_index)
+    last_text = ""
+    if "\nBELIEF " in context.prompt_text:
+        before = context.prompt_text.split("\nBELIEF ", 1)[0]
+        last_text = before.rsplit("\n", 1)[-1]
+    elif context.prompt_text:
+        # Baselines omit the BELIEF line; the last line is still the persona's reply.
+        last_text = context.prompt_text.rsplit("\n", 1)[-1]
+    return realize(move.category, context.turn_index, last_text)
 
 
 class BudgetExceededError(RuntimeError):

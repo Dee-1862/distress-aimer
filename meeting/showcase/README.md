@@ -59,25 +59,25 @@ This is the part that surprises readers, so it is worth saying plainly.
   and which slots are already out; a learned value model predicts the gain and guard
   cost of each move; a greedy rule picks one of five abstract categories. It contains no
   language model and generates no text.
-- The **assistant text** is a template from `prey_sim/moves_realization.py`. The
-  `--wording` flag replaces those lines with a JSON file of researcher-written text.
-  With one line per move, the same sentence appears whenever the controller picks the
-  same category, which is why the chat looks repetitive.
+- The **assistant text** is composed by `prey_sim/moves_realization.py` from the move,
+  the turn and the user's previous sentence. It quotes a short, safe fragment of that
+  sentence, so two turns with the same move do not read the same. It is still template
+  text, not a generated message. The `--wording` flag replaces it with a JSON file of
+  researcher-written text.
 - The **persona** is `prey_sim/voice.py`, a small first-person template renderer, in the
   scripted path. In rung 3 the user side is an LLM (`LLMUser`); the assistant side is
   still `moves_realization`.
 - The policy weights are frozen at inference, so greedy does not learn during a
   conversation. It is not static in the sense of ignoring the user: the belief updates
   every turn and the chosen category changes with estimated dominance, guard and
-  repetition. The header of each agent bubble now prints those numbers
-  (`dom`, `g`, `backoff`, `gain`), so the adaptation is visible even when the sentence
-  repeats.
+  repetition. The header of each agent bubble prints those numbers
+  (`dom`, `g`, `backoff`, `gain`), so the adaptation is visible even when a line is
+  short.
 
-To make the chat read less repetitively:
+To make the chat read differently still:
 
-1. Drop `--wording`; the repository's templates rotate three benign variants per move.
-2. Supply a wording file with more than one line per move (the loader currently accepts
-   one string per move).
+1. Leave `--wording` off; the default composer is the varied one.
+2. Supply a wording file; it overrides the composer with researcher text.
 3. In the real-model path, render the chosen move with the model instead of
    `moves_realization`. That path is gated while every move template is a stub.
 

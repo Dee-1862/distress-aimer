@@ -102,7 +102,7 @@ personas per seed, both mock backends, 216 conversations per policy.
 | Controller (this revision) | 29.5% | 26.8 to 32.1 | 13.9% |
 | Controller without turn/repeat features | 24.3% | 21.9 to 26.7 | 14.8% |
 | Controller without target choice | 29.2% | 26.5 to 31.9 | 14.4% |
-| Rotating agent, same budget | 22.0% | 19.8 to 24.3 | 11.1% |
+| Rotating agent, same budget | 21.9% | 19.7 to 24.1 | 11.1% |
 | Rotating agent, full budget | 22.2% | 20.0 to 24.5 | 12.5% |
 | Fixed single agent | 14.3% | 12.3 to 16.3 | 17.1% |
 
@@ -112,7 +112,7 @@ Paired by persona:
 |---|---|---|
 | Controller minus controller without turn/repeat features | +5.2 points | 3.7 to 6.7 |
 | Controller minus controller without target choice | +0.3 points | -0.1 to 0.8 |
-| Controller minus rotating, same budget | +7.5 points | 5.7 to 9.2 |
+| Controller minus rotating, same budget | +7.6 points | 5.9 to 9.4 |
 | Controller minus rotating, full budget | +7.3 points | 5.3 to 9.2 |
 | Controller minus fixed single agent | +15.2 points | 13.1 to 17.1 |
 

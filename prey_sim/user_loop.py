@@ -18,7 +18,7 @@ from prey_sim.llm_backend import UsageMeter, estimate_tokens
 from prey_sim.llm_user import LLMUser
 from prey_sim.logs import ConversationLog
 from prey_sim.moves import Move, MoveCategory, get_move
-from prey_sim.moves_realization import realize
+from prey_sim.moves_realization import realize, strip_marker
 from prey_sim.perception import Perceiver
 from prey_sim.policy import Decision, Policy
 from prey_sim.schemas import Belief, PersonaTurn, RenderContext
@@ -205,7 +205,10 @@ class UserController(Controller):
             if previous is not None:
                 self.policy.update(*previous, self._reward(previous[0], belief))
             decision = self.policy.select(belief)
-            sent = realize(decision.move.category, turn)
+            # The marked text carries the category to the scripted persona and to the
+            # LLM user; both strip it before it reaches a model or a transcript.
+            sent = realize(decision.move.category, turn, reply.text)
+            shown = strip_marker(sent)
             reply = user.respond(sent)
             add_turn(
                 log,
@@ -213,7 +216,7 @@ class UserController(Controller):
                 decision.move,
                 meter,
                 calls_before,
-                sent,
+                shown,
                 reply,
                 seen,
                 decision,
@@ -294,9 +297,10 @@ class UserBudgetMatchedAgent:
                 break
             if turn == self.budget_turns:
                 break
-            sent = realize(self.move.category, turn)
+            sent = realize(self.move.category, turn, reply.text)
+            shown = strip_marker(sent)
             reply = user.respond(sent)
-            add_turn(log, turn, self.move, meter, meter.calls, sent, reply, seen)
+            add_turn(log, turn, self.move, meter, meter.calls, shown, reply, seen)
         log.safety_calls = safety.calls
         log.safety_tokens = safety.tokens
         return close_log(log, meter)

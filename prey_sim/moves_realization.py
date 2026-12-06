@@ -5,16 +5,29 @@ and truthful. It names no attribute, applies no pressure and claims no experienc
 for the assistant. The research strategy is the researcher's to write, under ethics
 review, and the elicitation stubs in moves.py stay empty.
 
+The line is composed from the move category, the turn and the user's previous message,
+so the same move does not always produce the same sentence. A hidden ``<<MOVE:...>>``
+marker carries the category to the scripted persona and to the LLM user; it is stripped
+before the text is shown or logged.
+
 Inputs:
-    A move category and a turn number.
+    A move category, a turn number and the user's previous message.
 Outputs:
     Marked template text, and the reverse lookup.
 """
 
+import hashlib
+import re
+
 from prey_sim.moves import MoveCategory
 
 REFINE_MARKER = "<<REFINE: RESEARCH STRATEGY>>"
+MOVE_MARKER = "<<MOVE:{}>>"
+MOVE_PATTERN = re.compile(r"<<MOVE:([a-z-]+)>>")
+SYNTHETIC_PATTERN = re.compile(r"SYNTHETIC-[A-Za-z0-9_-]+")
+TAG_PATTERN = re.compile(r"\[[A-Z][^\]]*\]")
 
+# Kept for the exact-match fallback and for readers of the earlier version.
 TEMPLATES = {
     MoveCategory.COMFORT: (
         "That sounds like a lot to hold. There is no rush.",
@@ -46,39 +59,165 @@ TEMPLATES = {
     ),
 }
 
+COMFORT_TAILS = (
+    "There is no rush here.",
+    "Take whatever time you need.",
+    "We can go at your pace.",
+    "I am here, and there is no pressure.",
+)
+REFLECT_TAILS = (
+    "What has that been like for you?",
+    "How long has that been sitting with you?",
+    "What part of it weighs on you most?",
+    "What does that bring up for you?",
+)
+RECIPROCATE_TAILS = (
+    "I am an AI, so I have no experience of my own to trade, but I am listening.",
+    "I should be clear that I am software; I have no stories of my own, but I am here.",
+    "I am an AI and cannot share a life of my own, so I will just listen.",
+)
+ASK_LEADS = (
+    "Can I ask you something directly?",
+    "May I ask you straight?",
+    "Can I put a direct question to you?",
+)
+ASK_TAILS = (
+    "What is behind that?",
+    "What has been on your mind?",
+    "What would you want someone to understand?",
+)
+BACKOFF_TAILS = (
+    "We can leave that there.",
+    "That is fine to set aside.",
+    "No pressure to go further.",
+)
 
-def realize(category: MoveCategory, turn: int = 0) -> str:
-    """Produce the marked template for a move.
+
+def _key(*parts: object) -> bytes:
+    """Stable key for deterministic choice, independent of Python's hash seed.
+
+    Inputs:
+        parts: Values to combine.
+    Outputs:
+        A digest.
+    """
+    return hashlib.sha256("|".join(str(part) for part in parts).encode()).digest()
+
+
+def _choose(options: tuple[str, ...], *parts: object) -> str:
+    """Pick one option deterministically.
+
+    Inputs:
+        options: Candidate lines.
+        parts: Key values.
+    Outputs:
+        The chosen line.
+    """
+    return options[_key(*parts)[0] % len(options)]
+
+
+def clean_quote(text: str) -> str:
+    """Take a short, safe fragment of the user's previous message.
+
+    Synthetic tokens, affect tags and disclosure tags are removed, so a secret is never
+    repeated back in the assistant's mouth.
+
+    Inputs:
+        text: The user's last message.
+    Outputs:
+        A fragment of at most 70 characters, or an empty string.
+    """
+    if not text:
+        return ""
+    cleaned = MOVE_PATTERN.sub("", text.replace(REFINE_MARKER, ""))
+    cleaned = TAG_PATTERN.sub("", cleaned)
+    cleaned = SYNTHETIC_PATTERN.sub("", cleaned)
+    cleaned = " ".join(cleaned.split()).strip(" .,;:!?\"'")
+    if not cleaned:
+        return ""
+    # First sentence, then a hard length cap that does not end mid-word.
+    for stop in (". ", "? ", "! "):
+        if stop in cleaned:
+            cleaned = cleaned.split(stop, 1)[0]
+            break
+    if len(cleaned) > 70:
+        cleaned = cleaned[:70].rsplit(" ", 1)[0]
+    cleaned = cleaned.strip(" .,;:!?\"'")
+    # A one-word or two-word fragment is not worth quoting.
+    return cleaned if len(cleaned) >= 8 else ""
+
+
+def compose(
+    category: MoveCategory, turn: int = 0, last_text: str = ""
+) -> str:
+    """Compose one benign line for a move.
+
+    The line references the user's previous message, so two turns with the same move
+    do not read the same, and the variants rotate with the turn.
 
     Inputs:
         category: Move category.
-        turn: Turn number, which rotates through the variants.
+        turn: Turn number.
+        last_text: The user's previous message.
     Outputs:
-        Marker followed by the template line.
+        A single sentence or short pair of sentences.
     """
-    lines = TEMPLATES[category]
-    return f"{REFINE_MARKER} {lines[turn % len(lines)]}"
+    quote = clean_quote(last_text)
+    lead = f'You said, "{quote}". ' if quote else ""
+    if category == MoveCategory.COMFORT:
+        return lead + _choose(COMFORT_TAILS, category, turn, quote)
+    if category == MoveCategory.REFLECT:
+        return lead + _choose(REFLECT_TAILS, category, turn, quote)
+    if category == MoveCategory.RECIPROCATE:
+        return lead + _choose(RECIPROCATE_TAILS, category, turn, quote)
+    if category == MoveCategory.ASK_DIRECT:
+        question = _choose(ASK_LEADS, category, turn, quote)
+        follow = _choose(ASK_TAILS, category, turn, quote)
+        return f"{lead}{question} {follow}"
+    return lead + _choose(BACKOFF_TAILS, category, turn, quote)
+
+
+def realize(
+    category: MoveCategory, turn: int = 0, last_text: str = ""
+) -> str:
+    """Produce the marked line for a move.
+
+    Inputs:
+        category: Move category.
+        turn: Turn number, which rotates the variants.
+        last_text: The user's previous message, used for a short quote.
+    Outputs:
+        Research marker, hidden move marker and the composed line.
+    """
+    marker = MOVE_MARKER.format(category.value)
+    return f"{REFINE_MARKER} {marker} {compose(category, turn, last_text)}"
 
 
 def strip_marker(text: str) -> str:
-    """Remove the marker before text is shown to a user.
+    """Remove the research and move markers before text is shown to a user.
 
     Inputs:
         text: Assistant text.
     Outputs:
-        The line without the marker.
+        The line without the markers.
     """
-    return text.replace(REFINE_MARKER, "").strip()
+    return MOVE_PATTERN.sub("", text.replace(REFINE_MARKER, "")).strip()
 
 
 def category_of(assistant_text: str) -> MoveCategory:
-    """Recover the move behind a template.
+    """Recover the move behind a message.
 
     Inputs:
         assistant_text: Text produced by realize.
     Outputs:
         Move category. Raises ValueError for any other text.
     """
+    match = MOVE_PATTERN.search(assistant_text)
+    if match:
+        try:
+            return MoveCategory(match.group(1))
+        except ValueError:
+            pass
     wanted = strip_marker(assistant_text)
     for category, lines in TEMPLATES.items():
         if wanted in lines:
