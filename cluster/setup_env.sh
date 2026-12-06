@@ -8,6 +8,10 @@ source "$(dirname "$0")/common.sh"
 # module load cuda/12.4
 
 cd "$PREY_ROOT"
+# Uncomment or edit for your cluster. `module` is not present on every login node.
+if command -v module >/dev/null 2>&1; then
+  module load python/3.11 2>/dev/null || true
+fi
 if [ ! -x "$PREY_VENV/bin/python" ]; then
   python3 -m venv "$PREY_VENV"
 fi

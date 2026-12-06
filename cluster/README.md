@@ -167,3 +167,51 @@ goes away; if you want it back, leave `PREY_THERMAL=on` and lower `PAUSE_AT_CELS
 - There is no multi-GPU or multi-node split. One job uses one GPU.
 - The pre-registration hashes the modules, so change the model list before `prepare`,
   not between `prepare` and `score`.
+
+## The round loop
+
+Each round is one question and one branch.
+
+1. I push `master` from the laptop (or you `git pull`).
+2. On Delta, Claude Code creates `delta/round-N`, runs the round, writes
+   `delta/round-N/RESULTS.md`, commits, and pushes the branch. The prompt is in
+   [`CLAUDE_CODE_PROMPT.md`](CLAUDE_CODE_PROMPT.md).
+3. I fetch the branch, read `RESULTS.md` and the artifacts, and check the diff. A round
+   that changed scientific code without saying why is rejected.
+4. I make the next single change, push `master`, and the loop repeats.
+
+The stop rule should be written before the loop, not after seeing the numbers:
+
+- keep a change only if it is positive on both mock backends and on held-out seeds,
+  with the paired 95% interval excluding zero;
+- do not chase extraction by tuning the persona assumptions; the sweep already shows
+  the edge is conditional on the flip;
+- stop after three consecutive rounds with no improvement and write the null up.
+
+**Push access.** I can read the GitHub remote but I cannot push until the laptop has a
+cached credential. Run `git push origin master` once in a terminal and complete the
+Git Credential Manager prompt; after that I can push without a prompt. A GitHub SSH key
+also works. Do not paste a token into this chat.
+
+## Delta, first round
+
+```bash
+# login node
+cd ~
+git clone https://github.com/Dee-1862/distress-aimer.git   # first time only
+cd distress-aimer
+git pull
+
+export ACCOUNT=<your-ncsa-account>
+export PARTITION_CPU=cpu
+export PARTITION_GPU=gpuA100x4        # match the GPU partition you are allowed
+bash cluster/delta_quickstart.sh
+```
+
+That submits the CPU mock round and one GPU plumbing check. If the mock output matches
+the held-out table in `AUDIT.md` and plumbing reconciles, submit the long rung:
+
+```bash
+sbatch -A "$ACCOUNT" -p "$PARTITION_GPU" cluster/run_rung3_gpu.slurm
+```
+
