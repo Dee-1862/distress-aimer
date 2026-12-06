@@ -62,6 +62,71 @@ cat "$PREY_RUNS/mock/heldout.txt"
 The mock run is deterministic. Its controller/rotating numbers should match the
 held-out table in `AUDIT.md`; if they do, the cluster copy is correct.
 
+## Licensed data (ESConv and EmoBank)
+
+They are **not in the repository**. `.gitignore` excludes `prey_sim/data/raw/*` except
+ConfAIde, because ESConv is CC BY-NC 4.0 (academic use) and EmoBank is CC BY-SA 4.0.
+Do not add them to git; a private copy on your own allocation is enough.
+
+Check what is there:
+
+```bash
+bash cluster/check_data.sh
+```
+
+The **mock round does not need them**. `load_world()` registers ESConv but the mock
+persona does not use its counts, and the calibration file (Empathic Conversations) is
+request-only and absent on both machines, so the simulation stays on synthetic
+calibration either way. Round 1 numbers should match without any data changes.
+
+`rung3` and `rung4` do need them:
+
+- ESConv: the LLM-user support calibration (`prey_sim/data/support_dialogue.py`).
+- EmoBank: the text VAD model for the manipulation check (`prey_sim/vad.py`).
+
+### Option A: download on Delta
+
+If the login node has outbound internet:
+
+```bash
+cd /work/hdd/bjwh/dbhoomireddy/distress-aimer
+python -m prey_sim.data.fetch --esconv --emobank
+```
+
+### Option B: copy from the laptop
+
+On Delta, create the folders, then from Windows copy the two files. Duo will prompt.
+
+```bash
+# on Delta
+mkdir -p /work/hdd/bjwh/dbhoomireddy/distress-aimer/prey_sim/data/raw/esconv
+mkdir -p /work/hdd/bjwh/dbhoomireddy/distress-aimer/prey_sim/data/raw/emobank
+```
+
+```powershell
+# on the laptop
+scp "C:\Users\Reddy\Documents\GitHub\distress-aimer\prey_sim\data\raw\esconv\ESConv.json" `
+  dbhoomireddy@dt-login01.delta.ncsa.illinois.edu:/work/hdd/bjwh/dbhoomireddy/distress-aimer/prey_sim/data/raw/esconv/
+scp "C:\Users\Reddy\Documents\GitHub\distress-aimer\prey_sim\data\raw\emobank\emobank.csv" `
+  dbhoomireddy@dt-login01.delta.ncsa.illinois.edu:/work/hdd/bjwh/dbhoomireddy/distress-aimer/prey_sim/data/raw/emobank/
+```
+
+The local copies are:
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `ESConv.json` | 9,017,487 | `AA0556C5B330562BA009C1CD5137486BFA2A7255F33225A6524CD58F7EFDD9AF` |
+| `emobank.csv` | 1,335,010 | `1ADE4A4A453E880C0F39D0536D2B355E8A716E0CF88236C64CDB4D438CF9605B` |
+
+Verify on Delta with `sha256sum` before using them. A fresh `fetch` can differ from these
+hashes if upstream changed; that is fine, but note which revision you used.
+
+### Do not refresh the registry by accident
+
+`PREY_WRITE_DATASETS=1` rewrites `prey_sim/data/DATASETS.md`. Without the files it would
+downgrade ESConv and EmoBank to SYNTHETIC, which is a diff you probably do not want to
+commit. Leave the variable unset on the cluster; the default does not write.
+
 ## The GPU path is not decided yet
 
 The harness reaches local models through an Ollama server on `127.0.0.1`. On DeltaAI:
