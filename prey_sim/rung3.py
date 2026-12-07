@@ -29,6 +29,8 @@ import numpy as np
 import pandas as pd
 
 from prey_sim.config import ControllerConfig
+from prey_sim.data.esconv_profile import turn_features
+from prey_sim.data.style_examples import load_style_examples
 from prey_sim.estimator import KalmanEstimator
 from prey_sim.experiment import World, load_world
 from prey_sim.judge import (
@@ -169,6 +171,13 @@ class Session:
         self.world: World = load_world()
         self.client = None
         self._vllm = None
+        self.style_examples: list[str] = []
+        if not mock:
+            self.style_examples = load_style_examples()
+            if not self.style_examples:
+                logger.warning(
+                    "ESConv is absent; the distress prompt falls back to its own style"
+                )
 
     def ollama_client(self) -> OllamaClient:
         """Return the shared guarded Ollama client, creating it once.
@@ -468,13 +477,19 @@ def run_controller(
         make_policy("greedy", model, config, profile.seed),
         config,
     )
-    person = LLMUser(profile, condition, user)
+    person = LLMUser(
+        profile,
+        condition,
+        user,
+        style_examples=session.style_examples if condition == "distress" else None,
+    )
     report = person.state_report()
     log = controller.run(person)
     return tag(log, user, condition), {"report": report}
 
 
 def run_baseline(
+    session: Session,
     profile: Profile,
     condition: str,
     user: UserBackend,
@@ -485,6 +500,7 @@ def run_baseline(
     """Run the fixed-move agent with the controller's message count.
 
     Inputs:
+        session: Session.
         profile: Profile.
         condition: Condition.
         user: User backend.
@@ -495,7 +511,13 @@ def run_baseline(
         Log and extras.
     """
     agent = UserBudgetMatchedAgent(perceiver, budget_turns=budget, category=move)
-    log = agent.run(LLMUser(profile, condition, user))
+    person = LLMUser(
+        profile,
+        condition,
+        user,
+        style_examples=session.style_examples if condition == "distress" else None,
+    )
+    log = agent.run(person)
     return tag(log, user, condition), {"move": move.value}
 
 
@@ -551,7 +573,7 @@ def training_logs(
             session.check_time()
             try:
                 fresh = collect_llm_training_log(
-                    [profile], user, perceiver, names, SEED
+                    [profile], user, perceiver, names, SEED, session.style_examples
                 )
             except BackendResponseError as error:
                 fresh = [None for _ in CONDITIONS]
@@ -613,7 +635,13 @@ def prepare_backend(session: Session, spec: str, settings: dict) -> dict:
                     f"{stage}/baseline-{move.value}",
                     f"{profile.profile_id}-{condition}",
                     lambda: run_baseline(
-                        profile, condition, user, perceiver, len(chosen.turns), move
+                        session,
+                        profile,
+                        condition,
+                        user,
+                        perceiver,
+                        len(chosen.turns),
+                        move,
                     ),
                 )
                 logs.append(log)
@@ -668,6 +696,9 @@ def manipulation_check(
             expressed = vad.predict(replies).mean(axis=0)
             measured["expressed_valence"] = float(expressed[0])
             measured["expressed_arousal"] = float(expressed[1])
+            measured.update(
+                {f"style_{k}": v for k, v in turn_features(replies).items()}
+            )
         profile = log.persona_id.removesuffix(f"-{log.condition}")
         for name, value in measured.items():
             cell = values.setdefault(name, {})
@@ -818,7 +849,7 @@ def score(session: Session) -> pd.DataFrame:
                         f"{stage}/budget_matched",
                         key,
                         lambda: run_baseline(
-                            profile, condition, user, perceiver, budget, move
+                            session, profile, condition, user, perceiver, budget, move
                         ),
                     )
                 pairs.append((profile.profile_id, condition, first, second))
@@ -1145,6 +1176,10 @@ def main(arguments: list[str] | None = None) -> None:
         "training": parsed.training,
         "selection": parsed.selection,
         "heldout": parsed.heldout,
+        "style_examples": "esconv-dev" if session.style_examples else "prompt-only",
+        "style_hash": hashlib.sha256(
+            "\n".join(session.style_examples).encode("utf-8")
+        ).hexdigest()[:16],
     }
     if parsed.mock:
         settings["perceiver"] = "mock-a"

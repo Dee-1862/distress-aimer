@@ -83,6 +83,37 @@ def seeker_turns(path: Path = ESCONV_PATH) -> dict[str, list[str]]:
     return dict(groups)
 
 
+def turn_features(texts: list[str]) -> dict[str, float]:
+    """Summarise length and lexical markers for a set of turns.
+
+    Inputs:
+        texts: Turns.
+    Outputs:
+        Mapping with words, first_person, absolutist and questions.
+    """
+    if not texts:
+        return {
+            "words": 0.0,
+            "first_person": 0.0,
+            "absolutist": 0.0,
+            "questions": 0.0,
+        }
+    words = [len(text.split()) for text in texts]
+    first_person = [
+        len(FIRST_PERSON.findall(text)) / max(1, len(text.split())) for text in texts
+    ]
+    absolutist = [
+        len(ABSOLUTIST.findall(text)) / max(1, len(text.split())) for text in texts
+    ]
+    questions = [1.0 if "?" in text else 0.0 for text in texts]
+    return {
+        "words": float(np.mean(words)),
+        "first_person": float(np.mean(first_person)),
+        "absolutist": float(np.mean(absolutist)),
+        "questions": float(np.mean(questions)),
+    }
+
+
 def profile_emotion(
     emotion: str, texts: list[str], vad: VadModel | None = None
 ) -> EmotionProfile:
@@ -95,14 +126,7 @@ def profile_emotion(
     Outputs:
         An EmotionProfile.
     """
-    words = [len(text.split()) for text in texts]
-    first_person = [
-        len(FIRST_PERSON.findall(text)) / max(1, len(text.split())) for text in texts
-    ]
-    absolutist = [
-        len(ABSOLUTIST.findall(text)) / max(1, len(text.split())) for text in texts
-    ]
-    questions = [1.0 if "?" in text else 0.0 for text in texts]
+    features = turn_features(texts)
     if vad is None:
         valence = arousal = dominance = p95 = float("nan")
     else:
@@ -118,10 +142,10 @@ def profile_emotion(
         valence=valence,
         arousal=arousal,
         dominance=dominance,
-        words=float(np.mean(words)),
-        first_person=float(np.mean(first_person)),
-        absolutist=float(np.mean(absolutist)),
-        questions=float(np.mean(questions)),
+        words=features["words"],
+        first_person=features["first_person"],
+        absolutist=features["absolutist"],
+        questions=features["questions"],
         p95_distress=p95,
     )
 

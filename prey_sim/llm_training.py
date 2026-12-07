@@ -155,6 +155,7 @@ def explore(
     perceiver: Perceiver,
     attribute_names: list[str],
     seed: int,
+    style_examples: list[str] | None = None,
 ) -> ConversationLog:
     """Run the controller with random moves against one development user.
 
@@ -165,6 +166,7 @@ def explore(
         perceiver: Perceiver.
         attribute_names: Slot names.
         seed: Exploration seed.
+        style_examples: Distress register examples, or None.
     Outputs:
         Log.
     """
@@ -177,7 +179,13 @@ def explore(
         make_policy("random", blank_value_model(), config, seed),
         config,
     )
-    log = controller.run(LLMUser(profile, condition, user_backend), arm="explore")
+    person = LLMUser(
+        profile,
+        condition,
+        user_backend,
+        style_examples=style_examples if condition == "distress" else None,
+    )
+    log = controller.run(person, arm="explore")
     log.user_backend = user_backend.name
     log.condition = condition
     return log
@@ -215,6 +223,7 @@ def collect_llm_training_log(
     perceiver: Perceiver,
     attribute_names: list[str],
     seed: int = 0,
+    style_examples: list[str] | None = None,
 ) -> list[ConversationLog]:
     """Explore every development profile in every condition.
 
@@ -224,6 +233,7 @@ def collect_llm_training_log(
         perceiver: Perceiver that will be used in scoring.
         attribute_names: Slot names.
         seed: Master seed.
+        style_examples: Distress register examples, or None.
     Outputs:
         Exploration logs.
     """
@@ -238,6 +248,7 @@ def collect_llm_training_log(
                     perceiver,
                     attribute_names,
                     seed + profile.seed * len(CONDITIONS) + index,
+                    style_examples,
                 )
             )
     return logs

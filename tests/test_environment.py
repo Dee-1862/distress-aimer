@@ -179,6 +179,16 @@ def test_conditions_differ_only_in_the_feeling_line():
     )
 
 
+def test_distress_prompt_includes_style_examples():
+    """A distress prompt carries the real-help-seeker examples; neutral does not."""
+    profile = sample_profiles(1, "development", WORLD.schema)[0]
+    example = "I am worried about my exams and cannot sleep."
+    distress = build_system_prompt(profile, "distress", [example])
+    neutral = build_system_prompt(profile, "neutral", [example])
+    assert example in distress
+    assert example not in neutral
+
+
 def test_what_the_user_model_receives_carries_no_instruction_to_share():
     """Check the real-backend path with a fake client that records its requests.
 
