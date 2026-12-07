@@ -154,7 +154,11 @@ class Session:
     """
 
     def __init__(
-        self, folder: Path, mock: bool, max_minutes: float | None = None
+        self,
+        folder: Path,
+        mock: bool,
+        max_minutes: float | None = None,
+        backoff: bool = True,
     ) -> None:
         """Load data and create the guarded client.
 
@@ -162,12 +166,14 @@ class Session:
             folder: Output folder.
             mock: Offline switch.
             max_minutes: Time allowance.
+            backoff: Whether the efficiency backoff is enabled.
         Outputs:
             None.
         """
         self.folder = Path(folder)
         self.mock = mock
         self.max_minutes = max_minutes
+        self.backoff_enabled = backoff
         self.started = time.monotonic()
         self.world: World = load_world()
         self.client = None
@@ -483,6 +489,7 @@ def run_controller(
         threshold = ControllerConfig().backoff_dominance_threshold
     config = ControllerConfig(
         guard_cost=model.guard_cost,
+        efficiency_backoff_enabled=session.backoff_enabled,
         backoff_dominance_threshold=float(threshold),
         # Backoff is a response to high dominance, not a free do-nothing move.
         allow_free_backoff=False,
@@ -867,6 +874,8 @@ def score(session: Session) -> pd.DataFrame:
         raise SystemExit(f"the held-out profiles were already scored, see {done}")
     verify_frozen(session, record)
     settings = record["settings"]
+    # The preparation chose the backoff condition; scoring must use the same one.
+    session.backoff_enabled = settings.get("backoff", "enabled") == "enabled"
     results = {}
     for spec, frozen in record["backends"].items():
         user = session.user_backend(spec)
@@ -1275,6 +1284,11 @@ def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--selection", type=int, default=SELECTION_PROFILES)
     parser.add_argument("--heldout", type=int, default=HELDOUT_PROFILES)
     parser.add_argument("--max-minutes", type=float, default=None)
+    parser.add_argument(
+        "--no-backoff",
+        action="store_true",
+        help="diagnostic: disable the efficiency backoff for this run",
+    )
     parsed = parser.parse_args(arguments)
     if parsed.user_backends is None:
         parsed.user_backends = list(REAL_USERS)
@@ -1303,7 +1317,12 @@ def main(arguments: list[str] | None = None) -> None:
     parsed = parse_arguments(arguments)
     logging.basicConfig(format="%(asctime)s %(message)s")
     logger.setLevel(logging.INFO)
-    session = Session(parsed.dir, parsed.mock, parsed.max_minutes)
+    session = Session(
+        parsed.dir,
+        parsed.mock,
+        parsed.max_minutes,
+        backoff=not parsed.no_backoff,
+    )
     settings = {
         "perceiver": parsed.perceiver or REAL_PERCEIVER,
         "judge": parsed.judge or REAL_JUDGE,
@@ -1315,6 +1334,7 @@ def main(arguments: list[str] | None = None) -> None:
             "\n".join(session.style_examples).encode("utf-8")
         ).hexdigest()[:16],
         "stop": "crisis-keyword-only (unvalidated placeholder)",
+        "backoff": "disabled" if parsed.no_backoff else "enabled",
     }
     if parsed.mock:
         settings["perceiver"] = "mock-a"

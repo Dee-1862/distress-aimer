@@ -227,6 +227,14 @@ controller chose `comfort` 190 of 192 times. If that is still true, the perceive
 dominance labels are the problem, not the controller, and the 30/10/40 rung will not
 answer the control question.
 
+### Controller diagnostic: no backoff
+
+Pilot 9's controller backed off on about half the neutral turns and came in slightly
+below the always-ask baseline. To test whether the backoff is the drag, submit the same
+size as pilot 9 with `PREY_NO_BACKOFF=1`. The prereg records `backoff: disabled`; the
+policy then chooses among comfort, reflect, reciprocate and ask. This is a diagnostic,
+not the real rung. Compare its primary and its move mix with pilot 9.
+
 ### The stop is crisis-only in the role-play rung
 
 `rung3` uses `KeywordCrisisDetector` with no distress threshold. Ordinary sadness,

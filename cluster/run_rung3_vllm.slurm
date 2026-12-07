@@ -35,6 +35,9 @@ common_args=(
   --selection "${PREY_SELECTION:-5}"
   --heldout "${PREY_HELDOUT:-8}"
 )
+if [ "${PREY_NO_BACKOFF:-0}" = "1" ]; then
+  common_args+=(--no-backoff)
+fi
 chunk="${PREY_MAX_MINUTES:-80}"
 
 if [ -f "$folder/SCORED" ]; then

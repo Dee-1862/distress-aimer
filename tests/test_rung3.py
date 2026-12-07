@@ -25,7 +25,7 @@ from prey_sim.moves import MoveCategory
 from prey_sim.moves_realization import realize
 from prey_sim.perception import SignalPerceiver
 from prey_sim.profiles import DEVELOPMENT_PARTS, development_partition, sample_profiles
-from prey_sim.rung3 import Session, main, run_controller
+from prey_sim.rung3 import Session, main, parse_arguments, run_controller
 from prey_sim.thermal import (
     PAUSE_AT_CELSIUS,
     RESUME_AT_CELSIUS,
@@ -265,3 +265,10 @@ def test_model_judge_reads_names_and_counts_bad_answers():
     assert judge.judge("one", markers) == {"friends"}
     assert judge.judge("two", markers) == set()
     assert judge.failures == 1
+
+
+def test_no_backoff_flag_is_parsed():
+    """The diagnostic switch is available and defaults to off."""
+    parsed = parse_arguments(["prepare", "--mock", "--no-backoff"])
+    assert parsed.no_backoff
+    assert parse_arguments(["prepare", "--mock"]).no_backoff is False
