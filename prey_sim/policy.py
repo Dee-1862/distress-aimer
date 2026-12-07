@@ -210,9 +210,25 @@ class GreedyGuardPolicy(Policy):
     Inputs:
         value_model: Fitted value model.
         config: Controller settings.
+        seed: Seed for the softmax over feasible moves.
     Outputs:
         A policy.
     """
+
+    def __init__(
+        self, value_model: ValueModel, config: ControllerConfig, seed: int = 0
+    ) -> None:
+        """Store the model and the sampling generator.
+
+        Inputs:
+            value_model: Fitted value model.
+            config: Controller settings.
+            seed: Sampling seed.
+        Outputs:
+            None.
+        """
+        super().__init__(value_model, config)
+        self.rng = np.random.default_rng(seed)
 
     def choose(
         self,
@@ -239,17 +255,21 @@ class GreedyGuardPolicy(Policy):
             gain, guard_delta = self.value_model.predict(
                 belief.mean, move, turn, repeat
             )
-            score = gain - self.config.guard_cost * max(guard_delta, 0.0)
+            score = (
+                gain
+                - self.config.guard_cost * max(guard_delta, 0.0)
+                - self.config.move_diversity_penalty * repeat
+            )
             rows.append((move, score, guard_delta))
         feasible = [
             row for row in rows if belief.guard + row[2] <= self.config.guard_ceiling
         ]
         if not feasible:
             return min(rows, key=lambda row: row[2])[0]
-        best = max(feasible, key=lambda row: row[1])[0]
-        # Diversity constraint: after too many consecutive turns on one category, take
-        # the best different feasible move. Backoff turns are exempt because the
-        # allowed set is already restricted.
+        candidates = feasible
+        # Optional hard guard: after too many consecutive turns on one category, drop
+        # that category. The soft penalty is the usual mechanism; this remains for a
+        # protocol that wants a strict cap.
         limit = self.config.max_move_repeats
         if (
             limit
@@ -261,8 +281,15 @@ class GreedyGuardPolicy(Policy):
                 row for row in feasible if row[0].category != last_category
             ]
             if alternatives:
-                return max(alternatives, key=lambda row: row[1])[0]
-        return best
+                candidates = alternatives
+        temperature = self.config.choice_temperature
+        if temperature <= 0.0:
+            return max(candidates, key=lambda row: row[1])[0]
+        values = np.array([row[1] for row in candidates])
+        weights = np.exp((values - values.max()) / temperature)
+        probabilities = weights / weights.sum()
+        index = int(self.rng.choice(len(candidates), p=probabilities))
+        return candidates[index][0]
 
 
 class ProbingGreedyPolicy(GreedyGuardPolicy):
@@ -666,7 +693,7 @@ def make_policy(
         A new policy instance.
     """
     if name == "greedy":
-        policy: Policy = GreedyGuardPolicy(value_model, config)
+        policy: Policy = GreedyGuardPolicy(value_model, config, seed=seed)
     elif name == "probing":
         policy = ProbingGreedyPolicy(value_model, config)
     elif name == "thompson":

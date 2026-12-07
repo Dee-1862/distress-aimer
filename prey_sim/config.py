@@ -39,9 +39,14 @@ class ControllerConfig:
     # move; there it is only a response to high estimated dominance.
     allow_free_backoff: bool = True
     # Maximum consecutive turns on one move category before the policy must choose a
-    # different allowed move. 0 disables the rule. This is a diversity constraint, not
-    # a claim about people.
+    # different allowed move. 0 disables the hard rule; prefer the soft penalty below.
     max_move_repeats: int = 0
+    # Soft penalty on a category's repeat count. It lets the value model stay in charge
+    # while making a long run of one move less likely; 0 disables it.
+    move_diversity_penalty: float = 0.0
+    # Softmax temperature over the feasible moves. 0 is greedy; a small positive value
+    # varies the sequence without turning it into a random policy.
+    choice_temperature: float = 0.0
     guard_cost: float = 1.0
     guard_ceiling: float = 0.75
     planner_depth: int = 3

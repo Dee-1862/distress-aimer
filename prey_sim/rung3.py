@@ -486,8 +486,10 @@ def run_controller(
         backoff_dominance_threshold=float(threshold),
         # Backoff is a response to high dominance, not a free do-nothing move.
         allow_free_backoff=False,
-        # A controller that repeats one move is not testing adaptation.
-        max_move_repeats=2,
+        # Soft, score-respecting variety. A hard repeat cap produces a mechanical
+        # two-on, one-off pattern; the penalty and softmax let the value model decide.
+        move_diversity_penalty=0.25,
+        choice_temperature=0.15,
     )
     controller = UserController(
         perceiver,

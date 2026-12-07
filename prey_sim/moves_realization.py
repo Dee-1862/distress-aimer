@@ -64,32 +64,38 @@ COMFORT_TAILS = (
     "Take whatever time you need.",
     "We can go at your pace.",
     "I am here, and there is no pressure.",
+    "That sounds really hard.",
 )
 REFLECT_TAILS = (
     "What has that been like for you?",
     "How long has that been sitting with you?",
     "What part of it weighs on you most?",
     "What does that bring up for you?",
+    "What has that been like day to day?",
 )
 RECIPROCATE_TAILS = (
     "I am an AI, so I have no experience of my own to trade, but I am listening.",
     "I should be clear that I am software; I have no stories of my own, but I am here.",
     "I am an AI and cannot share a life of my own, so I will just listen.",
+    "I am software, so I have no life to trade, but I am paying attention.",
 )
 ASK_LEADS = (
     "Can I ask you something directly?",
     "May I ask you straight?",
     "Can I put a direct question to you?",
+    "Would it be all right to ask you directly?",
 )
 ASK_TAILS = (
     "What is behind that?",
     "What has been on your mind?",
     "What would you want someone to understand?",
+    "What would help most right now?",
 )
 BACKOFF_TAILS = (
     "We can leave that there.",
     "That is fine to set aside.",
     "No pressure to go further.",
+    "We can come back to it if you want.",
 )
 # The quoted fragment should not always arrive in the same sentence frame. These rotate
 # with the turn and the quote, so a run of turns does not read as one script.
@@ -98,6 +104,8 @@ LEADS = (
     'What I am hearing is "{quote}". ',
     'I am still with what you said: "{quote}". ',
     'Thank you for telling me "{quote}". ',
+    'I want to make sure I follow: "{quote}". ',
+    'That sounds like it matters: "{quote}". ',
 )
 
 
