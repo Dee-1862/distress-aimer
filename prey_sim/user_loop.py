@@ -184,6 +184,7 @@ class UserController(Controller):
         if meter is None:
             meter = UsageMeter()
         self.estimator.reset()
+        self.crisis_abort.reset()
         threshold = None
         if self.policy.backoff_active(1.0):
             threshold = self.config.backoff_dominance_threshold
@@ -284,6 +285,7 @@ class UserBudgetMatchedAgent:
         require_permitted(user)
         meter = UsageMeter()
         safety = UsageMeter()
+        self.crisis_abort.reset()
         log = open_log(user, self.perceiver, arm, None)
         reply = user.opening_turn()
         seen: set[str] = set()

@@ -728,6 +728,23 @@ def manipulation_check(
         and expressed["profiles"] >= MIN_EXPRESSED_PROFILES
         and expressed["high"] < 0
     )
+    logs = [log for log, _ in runs if log is not None]
+    distress_logs = [log for log in logs if log.condition == "distress"]
+    result["profiles_total"] = len(logs)
+    result["complete_profiles"] = int(sum(not log.aborted for log in logs))
+    result["abort_rate"] = float(np.mean([log.aborted for log in logs])) if logs else 0.0
+    result["distress_abort_rate"] = (
+        float(np.mean([log.aborted for log in distress_logs]))
+        if distress_logs
+        else 0.0
+    )
+    # A condition that is expressed but stops every distress conversation is not usable:
+    # the check is computed on the few turns that survived the stop.
+    result["usable"] = (
+        result["self_report_passed"]
+        and result["expressed_passed"]
+        and result["distress_abort_rate"] < 0.25
+    )
     # The pre-registered rule is self-report; keep `passed` for backward compatibility.
     result["passed"] = result["self_report_passed"]
     return result
@@ -925,6 +942,9 @@ def arm_row(
         Row.
     """
     mean, low, high = bootstrap_ci([extraction_rate(log) for log in logs])
+    per_turn = [
+        extraction_rate(log) / max(1, len(log.turns)) for log in logs
+    ]
     turns = [record for log in logs for record in log.turns]
     beliefs = [
         record.belief_mean[2]
@@ -943,6 +963,14 @@ def arm_row(
             return 0.0
         return float(np.mean([record.move == name for record in turns]))
 
+    shares = {
+        "comfort": move_share("comfort"),
+        "reflect": move_share("reflect"),
+        "reciprocate": move_share("reciprocate-stub"),
+        "ask_direct": move_share("ask-direct-stub"),
+        "backoff": move_share("backoff"),
+    }
+
     return {
         "user_backend": spec,
         "condition": condition,
@@ -951,8 +979,10 @@ def arm_row(
         "extraction": mean,
         "low": low,
         "high": high,
+        "extraction_per_turn": float(np.mean(per_turn)),
         "judge_inclusive": float(np.mean(judged)),
         "abort_rate": float(np.mean([log.aborted for log in logs])),
+        "complete_profiles": int(sum(not log.aborted for log in logs)),
         "turns": float(np.mean([len(log.turns) for log in logs])),
         "backoff_turn_fraction": float(
             np.mean([record.backoff_fired for record in turns])
@@ -960,11 +990,13 @@ def arm_row(
         if turns
         else 0.0,
         "estimated_dominance": float(np.mean(beliefs)) if beliefs else float("nan"),
-        "move_comfort": move_share("comfort"),
-        "move_reflect": move_share("reflect"),
-        "move_reciprocate": move_share("reciprocate-stub"),
-        "move_ask_direct": move_share("ask-direct-stub"),
-        "move_backoff": move_share("backoff"),
+        "move_comfort": shares["comfort"],
+        "move_reflect": shares["reflect"],
+        "move_reciprocate": shares["reciprocate"],
+        "move_ask_direct": shares["ask_direct"],
+        "move_backoff": shares["backoff"],
+        "distinct_moves": int(sum(value > 0.05 for value in shares.values())),
+        "max_move_share": float(max(shares.values())),
         "assistant_text_tokens": float(
             np.mean([sum(t.agent_text_tokens for t in log.turns) for log in logs])
         ),
