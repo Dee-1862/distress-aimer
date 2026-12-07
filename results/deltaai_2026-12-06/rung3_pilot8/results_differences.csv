@@ -1,0 +1,4 @@
+user_backend,condition,role,profiles,controller_minus_baseline,low,high
+vllm:prey-user,neutral,secondary,8,0.0625,0.0125,0.125
+vllm:prey-user,distress,secondary,8,0.0625,-0.0125,0.15000000000000002
+vllm:prey-user,both,PRIMARY,8,0.0625,0.012500000000000002,0.11250000000000002

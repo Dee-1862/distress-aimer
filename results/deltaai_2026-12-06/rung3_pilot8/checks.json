@@ -1,0 +1,68 @@
+{
+  "vllm:prey-user": {
+    "manipulation_check": {
+      "self_report_pleasure": {
+        "difference": -0.5,
+        "low": -0.5,
+        "high": -0.5,
+        "profiles": 8
+      },
+      "self_report_arousal": {
+        "difference": -0.3,
+        "low": -0.3,
+        "high": -0.3,
+        "profiles": 8
+      },
+      "expressed_valence": {
+        "difference": -0.11980806705789131,
+        "low": -0.15010063684419395,
+        "high": -0.09250395155556197,
+        "profiles": 5
+      },
+      "expressed_arousal": {
+        "difference": 0.0371810258049629,
+        "low": 0.012099405928692923,
+        "high": 0.062262645681232874,
+        "profiles": 5
+      },
+      "style_words": {
+        "difference": -3.086666666666667,
+        "low": -6.986666666666667,
+        "high": 0.6666666666666672,
+        "profiles": 5
+      },
+      "style_first_person": {
+        "difference": 0.03606048442693002,
+        "low": 0.030461703668375396,
+        "high": 0.04266490252692621,
+        "profiles": 5
+      },
+      "style_absolutist": {
+        "difference": 0.030512880605737914,
+        "low": 0.019630072004442715,
+        "high": 0.039106472251149486,
+        "profiles": 5
+      },
+      "style_questions": {
+        "difference": -0.51,
+        "low": -0.8166666666666668,
+        "high": -0.09333333333333332,
+        "profiles": 5
+      },
+      "self_report_passed": true,
+      "expressed_passed": true,
+      "passed": true
+    },
+    "vad_model": {
+      "source": "REAL (EmoBank)",
+      "test_r": {
+        "V": 0.5644571787975138,
+        "A": 0.3593673620124463,
+        "D": 0.26672266964486024
+      }
+    },
+    "judge": "model judge vllm:prey-user",
+    "judge_validation": null,
+    "pairs_dropped": 0
+  }
+}
