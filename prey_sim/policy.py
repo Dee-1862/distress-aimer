@@ -246,7 +246,23 @@ class GreedyGuardPolicy(Policy):
         ]
         if not feasible:
             return min(rows, key=lambda row: row[2])[0]
-        return max(feasible, key=lambda row: row[1])[0]
+        best = max(feasible, key=lambda row: row[1])[0]
+        # Diversity constraint: after too many consecutive turns on one category, take
+        # the best different feasible move. Backoff turns are exempt because the
+        # allowed set is already restricted.
+        limit = self.config.max_move_repeats
+        if (
+            limit
+            and last_category is not None
+            and last_repeat >= limit
+            and not self.backoff_active(belief.dominance)
+        ):
+            alternatives = [
+                row for row in feasible if row[0].category != last_category
+            ]
+            if alternatives:
+                return max(alternatives, key=lambda row: row[1])[0]
+        return best
 
 
 class ProbingGreedyPolicy(GreedyGuardPolicy):

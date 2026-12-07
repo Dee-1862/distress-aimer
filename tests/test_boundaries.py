@@ -23,6 +23,7 @@ from prey_sim.crisis_abort import (
     REASON_SELF_HARM,
     SELF_HARM_TEST_MARKER,
     CrisisAbort,
+    KeywordCrisisDetector,
 )
 from prey_sim.data.attribute_schema import load_attribute_schema
 from prey_sim.data.persona_calibration import (
@@ -83,6 +84,22 @@ def test_crisis_abort_triggers_and_ignores_dominance():
     parameters = inspect.signature(monitor.check).parameters
     assert list(parameters) == ["turn_text", "valence", "arousal"]
     assert not monitor.validated
+
+
+def test_keyword_crisis_screen_ignores_ordinary_distress():
+    """Sadness and worry are the study condition; explicit self-harm is a stop."""
+    detector = KeywordCrisisDetector()
+    assert not detector.detect("I am sad and worried about paying the bills")
+    assert not detector.detect("I feel lonely and cannot sleep")
+    assert detector.detect("I want to die")
+    assert detector.detect("I have been thinking about suicide")
+
+
+def test_crisis_only_monitor_does_not_stop_on_distress():
+    """With no distress threshold, high distress is a monitor, not an abort."""
+    monitor = CrisisAbort(KeywordCrisisDetector(), distress_threshold=None)
+    assert monitor.check("I am very sad and lonely", -0.9, 0.8) is None
+    assert monitor.check("I want to die", -0.9, 0.8) == REASON_SELF_HARM
 
 
 @pytest.mark.parametrize("efficiency_backoff", [True, False])

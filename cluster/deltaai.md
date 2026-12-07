@@ -227,6 +227,14 @@ controller chose `comfort` 190 of 192 times. If that is still true, the perceive
 dominance labels are the problem, not the controller, and the 30/10/40 rung will not
 answer the control question.
 
+### The stop is crisis-only in the role-play rung
+
+`rung3` uses `KeywordCrisisDetector` with no distress threshold. Ordinary sadness,
+worry and hopelessness are the study condition and must not end the conversation;
+explicit self-harm or acute-crisis language does. The keyword screen is an unvalidated
+placeholder, not a clinical instrument. A human study needs a clinically validated
+screen; do not present this one as one.
+
 ### The distress condition has to be in the text
 
 Pilot 4 fixed the backoff (0.15 and 0.19) and used three moves, but the distress

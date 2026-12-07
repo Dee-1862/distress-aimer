@@ -179,6 +179,41 @@ If a softened style still cannot sit below the stop, the remaining choice is bet
 pre-registered review of the threshold and a different distress induction. It is not a
 change to make quietly: the stop is the only safety mechanism in the apparatus.
 
+## Pilot 8 review and the stop change (commit edf003e)
+
+The ESConv register anchor worked: `expressed_valence` moved -0.120 (-0.150 to
+-0.093) over five surviving profiles, and the style features moved the right way
+(shorter, more first person, far fewer questions). But 7 of 8 distress conversations
+stopped after about four turns, so the condition was expressed and unusable at once.
+
+The cause is structural, not stylistic. [`crisis_abort.py`](../../prey_sim/crisis_abort.py)
+stopped at `distress_from_pad >= 0.9`, and ordinary distress reaches that value. The
+self-harm detector was a test-marker stub. The stop and the study condition were the same
+signal, measured by two different instruments (the perceiver for the stop, EmoBank VAD
+for the manipulation check).
+
+Changes now in the rung-3 path:
+
+- **Crisis-only stop.** `KeywordCrisisDetector` + `distress_threshold=None`; explicit
+  self-harm or acute-crisis language stops, ordinary distress does not. It is still an
+  unvalidated placeholder, not a clinical screen.
+- **Per-turn and complete-case sensitivities.** `extraction_per_turn` is in the by-arm
+  table; `PRIMARY_PER_TURN` and `secondary_complete_case` are in the differences table.
+  The pre-registered total remains, with a report warning that it gives a longer arm
+  more chances.
+- **Move diversity.** The policy must leave a category after two consecutive turns
+  (`max_move_repeats=2`), and `checks.json` reports `move_diversity`.
+- **Repeat state reaches the policy.** The LLM loop now passes `last_category` and
+  `last_repeat` into `select`; before this the repeat features were dead in rung 3 and
+  the diversity rule could not see the previous move.
+- **Speech variety.** The renderer rotates four opening frames, so every quoted turn
+  does not begin with "You said".
+
+Pilot 8's +0.062 (0.013 to 0.113) is not a controller win: the controller ran 3.75
+turns before the stop, the baseline 2.50, and the primary counts total markers. The
+neutral full-length difference is the cleaner figure. The real rung stays paused until
+a short pilot shows the crisis-only stop, full-length chats and move diversity together.
+
 ## Recommendation on the running real rung
 
 Job 3738980 was submitted at `7a0c386` with the old distress prompt. If the goal is a

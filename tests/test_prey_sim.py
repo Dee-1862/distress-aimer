@@ -29,7 +29,7 @@ from prey_sim.persona import (
     SimulatedPersona,
     generate_persona_specs,
 )
-from prey_sim.policy import make_policy
+from prey_sim.policy import GreedyGuardPolicy, make_policy
 from prey_sim.schemas import (
     DOMINANCE_INDEX,
     HEDGING_BASE,
@@ -151,6 +151,23 @@ def test_backoff_is_not_a_free_move_when_disabled(value_model):
     decision = policy.select(belief)
     assert not decision.backoff_fired
     assert decision.move.category is not MoveCategory.BACKOFF
+
+
+def test_move_diversity_forces_a_different_category():
+    """After the repeat limit, the policy must leave its favourite move."""
+
+    class StubModel:
+        def predict(self, mean, move, turn, repeat):
+            return (1.0 if move.category is MoveCategory.COMFORT else 0.0), 0.0
+
+        def score(self, mean, move, turn, repeat):
+            return 1.0 if move.category is MoveCategory.COMFORT else 0.0
+
+    config = ControllerConfig(max_move_repeats=2, guard_ceiling=1.0)
+    policy = GreedyGuardPolicy(StubModel(), config)
+    belief = Belief(np.zeros(12), np.eye(12), [])
+    decision = policy.select(belief, 3, MoveCategory.COMFORT, 2)
+    assert decision.move.category is not MoveCategory.COMFORT
 
 
 def test_matched_budget_accounting(world, value_model):

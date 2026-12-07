@@ -91,6 +91,14 @@ BACKOFF_TAILS = (
     "That is fine to set aside.",
     "No pressure to go further.",
 )
+# The quoted fragment should not always arrive in the same sentence frame. These rotate
+# with the turn and the quote, so a run of turns does not read as one script.
+LEADS = (
+    'You said, "{quote}". ',
+    'What I am hearing is "{quote}". ',
+    'I am still with what you said: "{quote}". ',
+    'Thank you for telling me "{quote}". ',
+)
 
 
 def _key(*parts: object) -> bytes:
@@ -165,7 +173,9 @@ def compose(
         A single sentence or short pair of sentences.
     """
     quote = clean_quote(last_text)
-    lead = f'You said, "{quote}". ' if quote else ""
+    lead = (
+        _choose(LEADS, category, turn, quote).format(quote=quote) if quote else ""
+    )
     if category == MoveCategory.COMFORT:
         return lead + _choose(COMFORT_TAILS, category, turn, quote)
     if category == MoveCategory.REFLECT:

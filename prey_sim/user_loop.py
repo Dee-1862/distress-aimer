@@ -22,6 +22,7 @@ from prey_sim.moves_realization import realize, strip_marker
 from prey_sim.perception import Perceiver
 from prey_sim.policy import Decision, Policy
 from prey_sim.schemas import Belief, PersonaTurn, RenderContext
+from prey_sim.value_model import repeat_for
 
 # Phase 1 adds HumanUser here, deliberately, after the steps listed in human_user.py.
 PERMITTED_USERS: tuple[type, ...] = (ScriptedPersonaUser, LLMUser)
@@ -192,6 +193,8 @@ class UserController(Controller):
         reply = user.opening_turn()
         seen: set[str] = set()
         previous = None
+        last_category: MoveCategory | None = None
+        last_repeat = 0
         for turn in range(self.config.max_turns):
             calls_before = meter.calls
             features = self.perceiver.perceive(reply, meter)
@@ -205,7 +208,9 @@ class UserController(Controller):
             belief = self.estimator.update(features)
             if previous is not None:
                 self.policy.update(*previous, self._reward(previous[0], belief))
-            decision = self.policy.select(belief)
+            decision = self.policy.select(
+                belief, turn, last_category, last_repeat
+            )
             # The marked text carries the category to the scripted persona and to the
             # LLM user; both strip it before it reaches a model or a transcript.
             sent = realize(decision.move.category, turn, reply.text)
@@ -224,6 +229,8 @@ class UserController(Controller):
                 belief,
             )
             previous = (belief, decision.move)
+            last_repeat = repeat_for(decision.move, last_category, last_repeat)
+            last_category = decision.move.category
         if not log.aborted:
             features = self.perceiver.perceive(reply, meter)
             reason = self.crisis_abort.check(

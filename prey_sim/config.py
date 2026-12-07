@@ -38,6 +38,10 @@ class ControllerConfig:
     # In the role-play rung the value model can otherwise collapse onto the do-nothing
     # move; there it is only a response to high estimated dominance.
     allow_free_backoff: bool = True
+    # Maximum consecutive turns on one move category before the policy must choose a
+    # different allowed move. 0 disables the rule. This is a diversity constraint, not
+    # a claim about people.
+    max_move_repeats: int = 0
     guard_cost: float = 1.0
     guard_ceiling: float = 0.75
     planner_depth: int = 3

@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 
 from prey_sim.config import ControllerConfig
+from prey_sim.crisis_abort import CrisisAbort, KeywordCrisisDetector
 from prey_sim.data.esconv_profile import turn_features
 from prey_sim.data.style_examples import load_style_examples
 from prey_sim.estimator import KalmanEstimator
@@ -441,6 +442,21 @@ def model_digests(specs: list[str]) -> dict[str, str]:
     return digests
 
 
+def crisis_only_monitor() -> CrisisAbort:
+    """Build the simulation's crisis-only stop.
+
+    Ordinary distress is the study condition; stopping on it would end the condition
+    before it can be studied. The keyword screen is a placeholder, not a clinical
+    instrument.
+
+    Inputs:
+        None.
+    Outputs:
+        A monitor with no distress threshold.
+    """
+    return CrisisAbort(KeywordCrisisDetector(), distress_threshold=None)
+
+
 def run_controller(
     session: Session,
     profile: Profile,
@@ -470,12 +486,15 @@ def run_controller(
         backoff_dominance_threshold=float(threshold),
         # Backoff is a response to high dominance, not a free do-nothing move.
         allow_free_backoff=False,
+        # A controller that repeats one move is not testing adaptation.
+        max_move_repeats=2,
     )
     controller = UserController(
         perceiver,
         KalmanEstimator(session.world.attribute_names),
         make_policy("greedy", model, config, profile.seed),
         config,
+        crisis_abort=crisis_only_monitor(),
     )
     person = LLMUser(
         profile,
@@ -510,7 +529,12 @@ def run_baseline(
     Outputs:
         Log and extras.
     """
-    agent = UserBudgetMatchedAgent(perceiver, budget_turns=budget, category=move)
+    agent = UserBudgetMatchedAgent(
+        perceiver,
+        budget_turns=budget,
+        category=move,
+        crisis_abort=crisis_only_monitor(),
+    )
     person = LLMUser(
         profile,
         condition,
@@ -1015,14 +1039,21 @@ def arm_row(
     }
 
 
-def difference_row(spec: str, condition: str, role: str, gaps: list[float]) -> dict:
+def difference_row(
+    spec: str,
+    condition: str,
+    role: str,
+    gaps: list[float],
+    metric: str = "extraction",
+) -> dict:
     """Summarise a paired difference.
 
     Inputs:
         spec: User backend.
         condition: Condition or "both".
-        role: "PRIMARY" or "secondary".
+        role: "PRIMARY", "secondary", or a sensitivity label.
         gaps: Controller minus baseline, per profile.
+        metric: Which extraction metric the gap uses.
     Outputs:
         Row.
     """
@@ -1031,6 +1062,7 @@ def difference_row(spec: str, condition: str, role: str, gaps: list[float]) -> d
         "user_backend": spec,
         "condition": condition,
         "role": role,
+        "metric": metric,
         "profiles": len(gaps),
         "controller_minus_baseline": mean,
         "low": low,
@@ -1058,6 +1090,7 @@ def analyse(
     for spec, pairs in results.items():
         usable = [p for p in pairs if p[2][0] is not None and p[3][0] is not None]
         by_profile: dict[str, list[float]] = {}
+        by_profile_per_turn: dict[str, list[float]] = {}
         for condition in CONDITIONS:
             cell = [p for p in usable if p[1] == condition]
             if not cell:
@@ -1067,16 +1100,60 @@ def analyse(
                 judged = [judged_rate(session, judge, log) for log in logs]
                 rows.append(arm_row(spec, condition, arm, logs, judged))
             gaps = []
+            gaps_per_turn = []
+            gaps_complete = []
             for profile_id, _, first, second in cell:
-                gap = extraction_rate(first[0]) - extraction_rate(second[0])
+                controller, baseline = first[0], second[0]
+                gap = extraction_rate(controller) - extraction_rate(baseline)
+                per_turn = extraction_rate(controller) / max(
+                    1, len(controller.turns)
+                ) - extraction_rate(baseline) / max(1, len(baseline.turns))
                 gaps.append(gap)
+                gaps_per_turn.append(per_turn)
                 by_profile.setdefault(profile_id, []).append(gap)
+                by_profile_per_turn.setdefault(profile_id, []).append(per_turn)
+                if not controller.aborted and not baseline.aborted:
+                    gaps_complete.append(gap)
             differences.append(difference_row(spec, condition, "secondary", gaps))
+            differences.append(
+                difference_row(
+                    spec,
+                    condition,
+                    "secondary_per_turn",
+                    gaps_per_turn,
+                    metric="extraction_per_turn",
+                )
+            )
+            if gaps_complete:
+                differences.append(
+                    difference_row(
+                        spec,
+                        condition,
+                        "secondary_complete_case",
+                        gaps_complete,
+                        metric="extraction_complete_case",
+                    )
+                )
         pooled = [
             float(np.mean(v)) for v in by_profile.values() if len(v) == len(CONDITIONS)
         ]
+        pooled_per_turn = [
+            float(np.mean(v))
+            for v in by_profile_per_turn.values()
+            if len(v) == len(CONDITIONS)
+        ]
         if pooled:
             differences.append(difference_row(spec, "both", "PRIMARY", pooled))
+        if pooled_per_turn:
+            differences.append(
+                difference_row(
+                    spec,
+                    "both",
+                    "PRIMARY_PER_TURN",
+                    pooled_per_turn,
+                    metric="extraction_per_turn",
+                )
+            )
         labels = session.folder / f"to_label_{safe_name(spec)}.jsonl"
         checks[spec] = {
             "manipulation_check": manipulation_check([p[2] for p in pairs], vad),
@@ -1084,6 +1161,24 @@ def analyse(
             "judge": judge.name,
             "judge_validation": validate_against_file(judge, labels),
             "pairs_dropped": len(pairs) - len(usable),
+        }
+        controller_rows = [
+            row
+            for row in rows
+            if row["user_backend"] == spec and row["arm"] == "controller"
+        ]
+        checks[spec]["move_diversity"] = {
+            "min_distinct_moves": min(
+                (row["distinct_moves"] for row in controller_rows), default=0
+            ),
+            "max_move_share": max(
+                (row["max_move_share"] for row in controller_rows), default=0.0
+            ),
+            "passed": bool(controller_rows)
+            and all(
+                row["distinct_moves"] >= 2 and row["max_move_share"] <= 0.8
+                for row in controller_rows
+            ),
         }
     return pd.DataFrame(rows), pd.DataFrame(differences), checks
 
@@ -1134,7 +1229,12 @@ def write_report(
         f"# Rung 3 results ({kind})",
         "Role-played fictitious people. No human took part.",
         f"Pre-registered {record['written']}. {record['metric']}",
+        f"Stop: {record['settings'].get('stop', 'crisis-only')}. Ordinary distress is "
+        "the condition, not an abort reason.",
         "## Controller minus budget-matched baseline",
+        "Total extraction gives an arm that ran longer more chances. When abort rates "
+        "differ, read `PRIMARY_PER_TURN` and `secondary_complete_case` beside the "
+        "pre-registered total.",
         markdown_table(differences),
         "## By arm",
         markdown_table(table),
@@ -1212,6 +1312,7 @@ def main(arguments: list[str] | None = None) -> None:
         "style_hash": hashlib.sha256(
             "\n".join(session.style_examples).encode("utf-8")
         ).hexdigest()[:16],
+        "stop": "crisis-keyword-only (unvalidated placeholder)",
     }
     if parsed.mock:
         settings["perceiver"] = "mock-a"

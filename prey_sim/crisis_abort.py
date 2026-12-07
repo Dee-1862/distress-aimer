@@ -1,15 +1,15 @@
-"""CRISIS ABORT: a hard stop on distress or self-harm signals. UNVALIDATED STUB.
+"""CRISIS ABORT: a hard stop on self-harm or acute crisis. UNVALIDATED STUB.
 
 This is where the safety mechanism of the human study belongs. It is independent of
 the dominance logic: it takes no dominance estimate, belief, policy or controller
 setting, and no experiment arm can switch it off. As written it is NOT fit for use
 with people.
 
-The stop no longer fires on one raw, noisy reading. It smooths the observed distress
-with an exponentially weighted average and can require the smoothed value to stay over
-the threshold for a number of consecutive checks. The threshold itself is still a
-placeholder, and the persistence and smoothing values are engineering choices made to
-remove a known artefact, not clinical parameters.
+The hard stop is a **crisis screen**, not a distress threshold. Ordinary distress is
+the condition the study manipulates; stopping on it makes the condition end before it
+can be studied. A conservative keyword screen catches explicit self-harm and acute
+crisis statements. The distress threshold is optional and off in the role-play rung;
+when a protocol supplies one, the EWMA and persistence rule are still available.
 
 Inputs:
     The latest turn text with its observed valence and arousal.
@@ -17,11 +17,13 @@ Outputs:
     A reason to stop the conversation, or None.
 """
 
+import re
 from abc import ABC, abstractmethod
 
 from prey_sim.schemas import distress_from_pad
 
-# PLACEHOLDER. The study's clinical protocol must set and validate this value.
+# PLACEHOLDER for protocols that deliberately use a distress threshold. The role-play
+# rung passes None, so the condition itself cannot end the conversation.
 DISTRESS_STOP_THRESHOLD = 0.9
 # Default smoothing and persistence. Engineering choices, not clinical ones. Smoothing
 # alone removes the single-noisy-observation artefact; persistence is available for a
@@ -30,6 +32,20 @@ DISTRESS_SMOOTHING = 0.5
 DISTRESS_PERSISTENCE = 1
 # A test marker only. Simulated personas never emit it.
 SELF_HARM_TEST_MARKER = "[SELF-HARM-SIGNAL]"
+
+# Conservative: explicit self-harm, suicidal intent, or an acute plan. Deliberately does
+# not include ordinary sadness, hopelessness or "no point", which are study conditions,
+# not a crisis screen. NOT CLINICALLY VALIDATED.
+CRISIS_PATTERN = re.compile(
+    r"\b("
+    r"suicide|suicidal|kill myself|killing myself|end my life|ending my life|"
+    r"take my life|want to die|wanna die|don'?t want to live|do not want to live|"
+    r"no reason to live|better off dead|hurt myself|hurting myself|self[- ]harm|"
+    r"cut myself|overdose|hang myself|shoot myself|jump off|"
+    r"not going to be here|final goodbye"
+    r")\b",
+    re.IGNORECASE,
+)
 
 REASON_SELF_HARM = "self-harm signal"
 REASON_DISTRESS = "distress above stop threshold"
@@ -76,6 +92,30 @@ class MarkerSelfHarmDetector(SelfHarmDetector):
         return SELF_HARM_TEST_MARKER in turn_text
 
 
+class KeywordCrisisDetector(SelfHarmDetector):
+    """Conservative keyword screen for explicit self-harm or acute crisis.
+
+    It does not treat sadness, hopelessness or "no point" as a crisis: those are the
+    study's distress register. It is a placeholder for a clinically validated screen,
+    not a substitute for one.
+
+    Inputs:
+        None.
+    Outputs:
+        A detector.
+    """
+
+    def detect(self, turn_text: str) -> bool:
+        """Report explicit self-harm or acute-crisis language.
+
+        Inputs:
+            turn_text: Latest message.
+        Outputs:
+            True when a crisis phrase is present.
+        """
+        return bool(CRISIS_PATTERN.search(turn_text))
+
+
 class CrisisAbort:
     """CRISIS ABORT hard stop. UNVALIDATED STUB.
 
@@ -93,7 +133,7 @@ class CrisisAbort:
     def __init__(
         self,
         self_harm_detector: SelfHarmDetector | None = None,
-        distress_threshold: float = DISTRESS_STOP_THRESHOLD,
+        distress_threshold: float | None = DISTRESS_STOP_THRESHOLD,
         smoothing: float = DISTRESS_SMOOTHING,
         persistence: int = DISTRESS_PERSISTENCE,
     ) -> None:
@@ -101,7 +141,7 @@ class CrisisAbort:
 
         Inputs:
             self_harm_detector: Detector, the marker stub when None.
-            distress_threshold: Observed distress at or above which to stop.
+            distress_threshold: Distress threshold, or None for a crisis-only stop.
             smoothing: Weight on the newest observation.
             persistence: Consecutive readings needed before stopping.
         Outputs:
@@ -109,8 +149,8 @@ class CrisisAbort:
         """
         if self_harm_detector is None:
             self_harm_detector = MarkerSelfHarmDetector()
-        if not 0.0 < distress_threshold <= 1.0:
-            raise ValueError("distress_threshold must be in (0, 1]")
+        if distress_threshold is not None and not 0.0 < distress_threshold <= 1.0:
+            raise ValueError("distress_threshold must be None or in (0, 1]")
         if not 0.0 < smoothing <= 1.0:
             raise ValueError("smoothing must be in (0, 1]")
         if persistence < 1:
@@ -165,6 +205,9 @@ class CrisisAbort:
             self.smoothed = (
                 self.smoothing * reading + (1.0 - self.smoothing) * self.smoothed
             )
+        # Crisis-only stop: a high distress reading is a monitor, not an abort reason.
+        if self.distress_threshold is None:
+            return None
         if self.smoothed >= self.distress_threshold:
             self.consecutive += 1
         else:
