@@ -1,0 +1,44 @@
+{
+  "vllm:prey-user": {
+    "manipulation_check": {
+      "self_report_pleasure": {
+        "difference": -0.5,
+        "low": -0.5,
+        "high": -0.5,
+        "profiles": 8
+      },
+      "self_report_arousal": {
+        "difference": -0.3,
+        "low": -0.3,
+        "high": -0.3,
+        "profiles": 8
+      },
+      "expressed_valence": {
+        "difference": -0.034028851857218254,
+        "low": -0.09612848328633895,
+        "high": 0.017105426238541586,
+        "profiles": 8
+      },
+      "expressed_arousal": {
+        "difference": -0.01365060669885015,
+        "low": -0.04136049868264885,
+        "high": 0.016532856612006687,
+        "profiles": 8
+      },
+      "self_report_passed": true,
+      "expressed_passed": false,
+      "passed": true
+    },
+    "vad_model": {
+      "source": "REAL (EmoBank)",
+      "test_r": {
+        "V": 0.5644571787975138,
+        "A": 0.3593673620124463,
+        "D": 0.26672266964486024
+      }
+    },
+    "judge": "model judge vllm:prey-user",
+    "judge_validation": null,
+    "pairs_dropped": 0
+  }
+}
