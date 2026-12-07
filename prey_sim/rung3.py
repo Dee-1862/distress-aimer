@@ -459,6 +459,8 @@ def run_controller(
     config = ControllerConfig(
         guard_cost=model.guard_cost,
         backoff_dominance_threshold=float(threshold),
+        # Backoff is a response to high dominance, not a free do-nothing move.
+        allow_free_backoff=False,
     )
     controller = UserController(
         perceiver,

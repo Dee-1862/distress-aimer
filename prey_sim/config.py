@@ -34,6 +34,10 @@ class ControllerConfig:
     # change can be measured rather than asserted.
     pass_context: bool = True
     target_aware: bool = True
+    # Whether `backoff` is a normal candidate when the efficiency backoff is not active.
+    # In the role-play rung the value model can otherwise collapse onto the do-nothing
+    # move; there it is only a response to high estimated dominance.
+    allow_free_backoff: bool = True
     guard_cost: float = 1.0
     guard_ceiling: float = 0.75
     planner_depth: int = 3

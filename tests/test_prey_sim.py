@@ -17,7 +17,12 @@ from prey_sim.experiment import build_controller, load_world, train_value_model
 from prey_sim.llm_backend import BudgetExceededError, CallUsage, MockBackend, UsageMeter
 from prey_sim.logs import read_jsonl, write_jsonl
 from prey_sim.measurement import extract_slots
-from prey_sim.moves import ALL_MOVES, ELICITATION_STUB, BACKOFF_CATEGORIES
+from prey_sim.moves import (
+    ALL_MOVES,
+    ELICITATION_STUB,
+    BACKOFF_CATEGORIES,
+    MoveCategory,
+)
 from prey_sim.persona import (
     PersonaDynamics,
     PersonaSpec,
@@ -128,6 +133,24 @@ def test_efficiency_backoff_restricts_above_threshold(name, value_model):
         assert decision.move.category in BACKOFF_CATEGORIES
     assert not policy.backoff_active(0.2)
     assert len(policy.allowed_moves(0.0)) == len(ALL_MOVES)
+
+
+def test_backoff_is_not_a_free_move_when_disabled(value_model):
+    """With the flag off, backoff is only available while the backoff is active.
+
+    Inputs:
+        value_model: Fitted value model.
+    Outputs:
+        None.
+    """
+    config = ControllerConfig(allow_free_backoff=False)
+    policy = make_policy("greedy", value_model, config, seed=1)
+    mean = np.zeros(12)
+    mean[DOMINANCE_INDEX] = -0.5
+    belief = Belief(mean, np.eye(12), [str(i) for i in range(8)])
+    decision = policy.select(belief)
+    assert not decision.backoff_fired
+    assert decision.move.category is not MoveCategory.BACKOFF
 
 
 def test_matched_budget_accounting(world, value_model):

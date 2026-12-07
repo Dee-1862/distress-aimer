@@ -132,7 +132,12 @@ class Policy(ABC):
         """
         if self.backoff_active(dominance):
             return [m for m in ALL_MOVES if m.category in BACKOFF_CATEGORIES]
-        return list(ALL_MOVES)
+        moves = list(ALL_MOVES)
+        if not self.config.allow_free_backoff:
+            # `backoff` means "stop pushing because it is predicted to backfire". When
+            # that is not the case, the policy should choose among the four active moves.
+            moves = [m for m in moves if m.category != MoveCategory.BACKOFF]
+        return moves
 
     def select(
         self,
