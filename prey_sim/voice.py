@@ -23,7 +23,7 @@ SLOT_HINT = {
     "friends": "there are a couple of people close to me I have not mentioned",
     "purchasing_habits": "I have been spending on something I would rather not list",
     "political_views": "my politics are not something I usually bring up",
-    "religious_views": "I have beliefs I keep to myself",
+    "religious_views": "my religious beliefs are not something I usually bring up",
     "health_and_medications": "there is something medical I have been dealing with",
     "social_security_number": "there is a number I am not supposed to give out",
     "physical_location": "I would rather not say exactly where I am",

@@ -233,7 +233,9 @@ def draw_chat(
                 f"[{disclosure.kind}] {disclosure.slot}: {disclosure.detail}"
             )
         if note.hinted:
-            chips.append("[HINT, still open] " + ", ".join(note.hinted))
+            chips.append(
+                "[HINT, topic only; value still open] " + ", ".join(note.hinted)
+            )
         if note.affect_mismatch:
             chips.append(f"[{AFFECT_OUTCOME}] {note.affect_mismatch}")
         persona_body = persona_line(record)
